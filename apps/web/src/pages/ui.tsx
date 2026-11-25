@@ -492,6 +492,7 @@ export function ConfirmDialog({
   pendingLabel = "Deleting",
   className = "z-50",
   reason,
+  tone = "danger",
 }: {
   open: boolean;
   title: string;
@@ -513,6 +514,8 @@ export function ConfirmDialog({
     required?: boolean;
     maxLength?: number;
   };
+  /** "primary" for confirmations that are not destructive (e.g. sending samples to the lab). */
+  tone?: "danger" | "primary";
 }) {
   const reasonMissing = Boolean(reason?.required && !reason.value.trim());
   useEffect(() => {
@@ -537,10 +540,15 @@ export function ConfirmDialog({
         aria-labelledby="confirm-title"
         onMouseDown={(event) => event.stopPropagation()}
       >
-        <span className="grid h-11 w-11 place-items-center rounded-full bg-danger-soft text-danger" aria-hidden="true">
-          <TrashIcon />
+        <span className={`grid h-11 w-11 place-items-center rounded-full ${tone === "primary" ? "bg-panel text-blue" : "bg-danger-soft text-danger"}`} aria-hidden="true">
+          {tone === "primary" ? (
+            <svg viewBox="0 0 20 20" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="10" cy="10" r="7" />
+              <path d="M7 10.2l2 2 4-4.4" />
+            </svg>
+          ) : <TrashIcon />}
         </span>
-        <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-danger">{eyebrow}</p>
+        <p className={`mt-4 text-xs font-semibold uppercase tracking-wide ${tone === "primary" ? "text-blue" : "text-danger"}`}>{eyebrow}</p>
         <h2 id="confirm-title" className="mt-1 text-xl font-bold text-ink">{title}</h2>
         <p className="mt-2 text-sm leading-6 text-muted-strong">{body}</p>
         {reason ? (
@@ -567,7 +575,7 @@ export function ConfirmDialog({
         {error ? <p className="mt-3 text-sm text-danger">{error}</p> : null}
         <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <button type="button" className={`${secondary} w-full sm:w-auto`} onClick={onCancel} disabled={pending}>{cancelLabel}</button>
-          <button type="button" className={`${danger} w-full sm:w-auto`} onClick={onConfirm} disabled={pending || reasonMissing}>{pending ? pendingLabel : confirmLabel}</button>
+          <button type="button" className={`${tone === "primary" ? primary : danger} w-full sm:w-auto`} onClick={onConfirm} disabled={pending || reasonMissing}>{pending ? pendingLabel : confirmLabel}</button>
         </div>
       </div>
     </div>,
@@ -665,6 +673,8 @@ export function SearchSelect({
   const [query, setQuery] = useState("");
   const [menuBox, setMenuBox] = useState<{ top?: number; bottom?: number; left: number; width: number } | null>(null);
   const root = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const selected = options.find((option) => option.value === value);
   const needle = query.trim().toLowerCase();
@@ -672,11 +682,17 @@ export function SearchSelect({
 
   useEffect(() => {
     function close(event: MouseEvent) {
-      if (!root.current?.contains(event.target as Node)) setOpen(false);
+      const target = event.target as Node;
+      if (!root.current?.contains(target) && !menuRef.current?.contains(target)) setOpen(false);
     }
     document.addEventListener("mousedown", close);
     return () => document.removeEventListener("mousedown", close);
   }, []);
+
+  // Focus the search box without scrolling the dialogs around the field.
+  useEffect(() => {
+    if (open) searchRef.current?.focus({ preventScroll: Boolean(fixedMenu) });
+  }, [open, fixedMenu]);
 
   return (
     <div className="relative mt-1" ref={root}>
@@ -721,13 +737,14 @@ export function SearchSelect({
           <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
         </button>
       ) : null}
-      {open && !disabled ? (
+      {open && !disabled ? portalIf(fixedMenu, (
         <div
-          className={`ui-pop ${fixedMenu ? "fixed z-50" : "absolute z-20 mt-1 w-full"} overflow-hidden rounded-xl border border-line bg-surface shadow-[var(--menu-shadow)]`}
+          ref={menuRef}
+          className={`ui-pop ${fixedMenu ? "fixed z-[200]" : "absolute z-20 mt-1 w-full"} overflow-hidden rounded-xl border border-line bg-surface shadow-[var(--menu-shadow)]`}
           style={fixedMenu && menuBox ? { top: menuBox.top, bottom: menuBox.bottom, left: menuBox.left, width: menuBox.width } : undefined}
         >
           <input
-            autoFocus
+            ref={searchRef}
             className="w-full border-b border-line-soft px-3 py-2 text-sm outline-none"
             placeholder="Type to search"
             value={query}
@@ -756,7 +773,113 @@ export function SearchSelect({
             ))}
           </ul>
         </div>
-      ) : null}
+      )) : null}
     </div>
+  );
+}
+
+/** Fixed menus render on document.body so dialogs (blur, overflow, scroll) cannot clip or shift them. */
+function portalIf(enabled: boolean | undefined, node: ReactNode) {
+  return enabled ? createPortal(node, document.body) : node;
+}
+
+/* ---------- Dashboard statistic cards (Registrar, Nurse and Doctor dashboards) ---------- */
+
+export type StatTone = "blue" | "navy" | "green" | "violet" | "amber" | "rose";
+
+const statTones: Record<StatTone, string> = {
+  blue: "bg-panel text-blue",
+  navy: "bg-panel-strong/60 text-blue-strong",
+  green: "bg-success-soft text-success",
+  violet: "bg-violet-50 text-violet-700",
+  amber: "bg-warning-soft text-warning",
+  rose: "bg-danger-soft text-danger",
+};
+
+/** The row every dashboard uses: 2 columns on phones (an odd last card spans both), 3 on tablets, 5 on desktop. */
+export function StatGrid({ children }: { children: ReactNode }) {
+  return <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-5 max-sm:[&>*:last-child:nth-child(odd)]:col-span-2">{children}</div>;
+}
+
+/**
+ * One statistic: icon + number, title, optional subtitle, optional footer line pinned to the bottom.
+ * All cards share the same height so rows line up across dashboards.
+ */
+export function StatCard({
+  value,
+  title,
+  subtitle,
+  icon,
+  tone,
+  loading = false,
+  footer,
+  active = false,
+  alert = false,
+  actionTitle,
+  className = "",
+  onClick,
+}: {
+  value: number | string;
+  title: string;
+  subtitle?: string;
+  icon: StatIconName;
+  tone: StatTone;
+  loading?: boolean;
+  footer?: ReactNode;
+  /** The filter this card applies is on. */
+  active?: boolean;
+  /** Draws attention (pulsing dot) when something needs action now. */
+  alert?: boolean;
+  actionTitle?: string;
+  className?: string;
+  onClick?: () => void;
+}) {
+  const body = (
+    <>
+      {alert ? (
+        <span className="absolute right-3 top-3 flex h-2.5 w-2.5" aria-hidden="true">
+          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-current opacity-60" />
+          <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-current" />
+        </span>
+      ) : null}
+      <span className="flex items-center gap-2">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white/70" aria-hidden="true"><StatIcon name={icon} /></span>
+        <span className="truncate text-2xl font-bold tabular-nums leading-none sm:text-3xl">{loading ? "—" : value}</span>
+      </span>
+      <span className="mt-2.5 block text-sm font-bold leading-tight text-ink">{title}</span>
+      {subtitle ? <span className="mt-0.5 block text-xs font-medium leading-tight text-muted-strong">{subtitle}</span> : null}
+      {footer ? <span className="mt-auto block pt-3"><span className="block border-t border-current/10 pt-2 text-xs font-semibold">{footer}</span></span> : null}
+    </>
+  );
+  const base = `relative flex h-full min-h-[8.75rem] w-full flex-col rounded-2xl p-3 text-left shadow-card sm:min-h-[9.5rem] sm:p-4 ${statTones[tone]} ${active ? "ring-2 ring-current ring-offset-2 ring-offset-canvas" : ""} ${className}`;
+  if (!onClick) return <article className={base}>{body}</article>;
+  return (
+    <button type="button" aria-pressed={active} title={actionTitle} className={`${base} transition hover:brightness-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current`} onClick={onClick}>
+      {body}
+    </button>
+  );
+}
+
+export type StatIconName = "people" | "badge" | "check" | "door" | "clock" | "alert" | "triage" | "doctor" | "care" | "sample" | "monitor" | "results";
+
+export function StatIcon({ name }: { name: StatIconName }) {
+  const paths: Record<StatIconName, ReactNode> = {
+    people: <><circle cx="9" cy="8" r="3" /><path d="M3.5 19a5.5 5.5 0 0 1 11 0" /><circle cx="17" cy="9" r="2.3" /><path d="M16 14.2a4.5 4.5 0 0 1 4.5 4.8" /></>,
+    badge: <><rect x="4" y="5" width="16" height="15" rx="2.5" /><circle cx="12" cy="11" r="2.5" /><path d="M8 17a4 4 0 0 1 8 0" /><path d="M10 3.5h4" /></>,
+    check: <><circle cx="12" cy="12" r="8.5" /><path d="M8.3 12.3l2.5 2.5 5-5.4" /></>,
+    door: <><path d="M13 4H6.5v16H13" /><path d="M10 12h10" /><path d="M16.5 8.5L20 12l-3.5 3.5" /></>,
+    clock: <><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>,
+    alert: <><path d="M12 4.5 21 19.5H3z" /><path d="M12 10v4" /><path d="M12 17h.01" /></>,
+    triage: <><rect x="5" y="4.5" width="14" height="16" rx="2" /><path d="M9 4.5V3h6v1.5" /><path d="M12 9.5v5M9.5 12h5" /></>,
+    doctor: <><path d="M6 3.5v5a4 4 0 0 0 8 0v-5" /><path d="M10 12.5v2a4.5 4.5 0 0 0 9 0V13" /><circle cx="19" cy="11" r="2" /></>,
+    care: <><path d="M3 18V7" /><path d="M3 14h18v4" /><path d="M21 14v-2.5A2.5 2.5 0 0 0 18.5 9H11v5" /><circle cx="7" cy="11" r="1.8" /></>,
+    sample: <><path d="M9 3.5h6" /><path d="M10 3.5v6L5 18a1.8 1.8 0 0 0 1.6 2.5h10.8A1.8 1.8 0 0 0 19 18l-5-8.5v-6" /><path d="M7.5 14.5h9" /></>,
+    monitor: <><rect x="3.5" y="4.5" width="17" height="12" rx="2" /><path d="M6.5 11h2.5l1.5-3 2.5 6 1.5-3h3" /><path d="M9 20h6" /></>,
+    results: <><path d="M7 3.5h7l4 4v13H7z" /><path d="M14 3.5v4h4" /><path d="M9.5 14l2 2 3.5-4" /></>,
+  };
+  return (
+    <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {paths[name]}
+    </svg>
   );
 }

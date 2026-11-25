@@ -12,6 +12,7 @@ export function ClinicFormPage({ token, actor }: { token: string; actor: User })
   const fields = useFieldErrors();
   const [name, setName] = useState("");
   const [hotelId, setHotelId] = useState("");
+  const [contact, setContact] = useState({ phone: "", alt_phone: "", email: "", website: "", address: "" });
   const [hotels, setHotels] = useState<Hotel[]>([]);
   const [addedBy, setAddedBy] = useState("");
   const [ownerId, setOwnerId] = useState<string | null>(null);
@@ -25,6 +26,13 @@ export function ClinicFormPage({ token, actor }: { token: string; actor: User })
     api<Clinic>(`/api/clinics/${id}`, {}, token).then((clinic) => {
       setName(clinic.name);
       setHotelId(clinic.hotel_id);
+      setContact({
+        phone: clinic.phone ?? "",
+        alt_phone: clinic.alt_phone ?? "",
+        email: clinic.email ?? "",
+        website: clinic.website ?? "",
+        address: clinic.address ?? "",
+      });
       setAddedBy(clinic.added_by_name);
       setOwnerId(clinic.added_by);
     }).catch((caught) => setError(messageOf(caught)));
@@ -52,7 +60,7 @@ export function ClinicFormPage({ token, actor }: { token: string; actor: User })
               setError(null);
               setPending(true);
               try {
-                const body = { name, hotel_id: hotelId };
+                const body = { name, hotel_id: hotelId, ...contact };
                 if (id) {
                   await api(`/api/clinics/${id}`, { method: "PATCH", body: JSON.stringify(body) }, token);
                   toast.success("Clinic updated", `${name} was saved.`);
@@ -87,6 +95,25 @@ export function ClinicFormPage({ token, actor }: { token: string; actor: User })
                   disabled={!canWrite}
                   required
                 />
+              </Field>
+            </div>
+            <div className="mt-6"><Section index="2" title="Contact details" /></div>
+            <p className="-mt-2 mb-3 text-sm text-muted-strong">Optional. Printed in the footer of medical reports from this clinic.</p>
+            <div className="grid gap-4 md:grid-cols-2">
+              <Field label="Phone" error={fields.errorOf("phone")}>
+                <input className={field} name="phone" type="tel" value={contact.phone} maxLength={40} onChange={(event) => setContact((current) => ({ ...current, phone: event.target.value }))} placeholder="+20 65 350 0000" disabled={!canWrite} />
+              </Field>
+              <Field label="Second phone" error={fields.errorOf("alt_phone")}>
+                <input className={field} name="alt_phone" type="tel" value={contact.alt_phone} maxLength={40} onChange={(event) => setContact((current) => ({ ...current, alt_phone: event.target.value }))} placeholder="+20 65 350 0001" disabled={!canWrite} />
+              </Field>
+              <Field label="Email" error={fields.errorOf("email")}>
+                <input className={field} name="email" type="email" value={contact.email} onChange={(event) => { setContact((current) => ({ ...current, email: event.target.value })); fields.clearField("email"); }} placeholder="care@yarenhealthcare.com" disabled={!canWrite} />
+              </Field>
+              <Field label="Website" error={fields.errorOf("website")}>
+                <input className={field} name="website" value={contact.website} maxLength={200} onChange={(event) => setContact((current) => ({ ...current, website: event.target.value }))} placeholder="www.yarenhealthcare.com" disabled={!canWrite} />
+              </Field>
+              <Field label="Address" error={fields.errorOf("address")} className="md:col-span-2">
+                <input className={field} name="address" value={contact.address} maxLength={300} onChange={(event) => setContact((current) => ({ ...current, address: event.target.value }))} placeholder="Main Clinic – Hurghada, Red Sea, Egypt" disabled={!canWrite} />
               </Field>
             </div>
             <div className="mt-6 flex justify-end gap-2">

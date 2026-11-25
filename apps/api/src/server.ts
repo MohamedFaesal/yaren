@@ -2,7 +2,6 @@ import Fastify from "fastify";
 import cors from "@fastify/cors";
 import jwt from "@fastify/jwt";
 import multipart from "@fastify/multipart";
-import fastifyStatic from "@fastify/static";
 import { ApplicationError } from "@yaren/shared-kernel";
 import { createDatabase, migrate } from "@yaren/database";
 import { readEnv, type Env } from "./env.js";
@@ -10,8 +9,12 @@ import { registerAuth, seedSuperAdmin } from "./modules/auth.js";
 import { seedDummyOrg } from "./modules/seed-dummy.js";
 import { registerUsers } from "./modules/users.js";
 import { registerHotels } from "./modules/hotels.js";
+import { registerHospitals } from "./modules/hospitals.js";
 import { registerClinics } from "./modules/clinics.js";
 import { registerPatients } from "./modules/patients.js";
+import { registerVisitRecord } from "./modules/visit-record.js";
+import { registerBilling } from "./modules/billing.js";
+import { registerDocuments } from "./modules/documents.js";
 import { registerTriage } from "./modules/triage.js";
 import { registerTourism } from "./modules/tourism.js";
 import { registerDashboard } from "./modules/dashboard.js";
@@ -25,7 +28,8 @@ import { registerNurseCare } from "./modules/nurse-care.js";
 import { registerIcd11 } from "./modules/icd11.js";
 import { registerNotifications } from "./modules/notifications.js";
 import { startActivityLog } from "./modules/activity.js";
-import { ensureUploadDirs, maxVisitDocumentBytes, uploadsRoot } from "./uploads.js";
+import { configureFileSigning, ensureUploadDirs, maxVisitDocumentBytes } from "./uploads.js";
+import { registerFileDownloads } from "./modules/files.js";
 
 export async function buildServer() {
   const env = readEnv();
@@ -39,7 +43,8 @@ export async function buildServer() {
   await app.register(cors, { origin: true });
   await app.register(jwt, { secret: env.JWT_SECRET });
   await app.register(multipart, { limits: { fileSize: maxVisitDocumentBytes, files: 1 } });
-  await app.register(fastifyStatic, { root: uploadsRoot(), prefix: "/uploads/", decorateReply: false });
+  configureFileSigning(env.JWT_SECRET);
+  registerFileDownloads(app);
   app.setErrorHandler((error, _request, reply) => {
     if (error instanceof ApplicationError) {
       return reply.status(error.status).send({ error: error.code, message: error.message });
@@ -56,8 +61,12 @@ export async function buildServer() {
   registerAuth(app, pool);
   registerUsers(app, pool);
   registerHotels(app, pool);
+  registerHospitals(app, pool);
   registerClinics(app, pool);
   registerPatients(app, pool);
+  registerVisitRecord(app, pool);
+  registerBilling(app, pool);
+  registerDocuments(app, pool);
   registerTriage(app, pool);
   registerTourism(app);
   registerDashboard(app, pool);

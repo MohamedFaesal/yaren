@@ -2,7 +2,7 @@ import type { FastifyRequest } from "fastify";
 import type pg from "pg";
 import { ApplicationError } from "@yaren/shared-kernel";
 
-export const resources = ["user", "hotel", "clinic", "patient", "visit", "triage", "activity", "role"] as const;
+export const resources = ["user", "hotel", "hospital", "clinic", "patient", "visit", "triage", "invoice", "payment", "finance", "activity", "role"] as const;
 export const verbs = ["view", "create", "update", "delete"] as const;
 
 export type ResourceName = (typeof resources)[number];
@@ -500,10 +500,14 @@ function emptySummary(): Access["summary"] {
   return {
     user: { view: emptyAction(), create: emptyAction(), update: emptyAction(), delete: emptyAction() },
     hotel: { view: emptyAction(), create: emptyAction(), update: emptyAction(), delete: emptyAction() },
+    hospital: { view: emptyAction(), create: emptyAction(), update: emptyAction(), delete: emptyAction() },
     clinic: { view: emptyAction(), create: emptyAction(), update: emptyAction(), delete: emptyAction() },
     patient: { view: emptyAction(), create: emptyAction(), update: emptyAction(), delete: emptyAction() },
     visit: { view: emptyAction(), create: emptyAction(), update: emptyAction(), delete: emptyAction() },
     triage: { view: emptyAction(), create: emptyAction(), update: emptyAction(), delete: emptyAction() },
+    invoice: { view: emptyAction(), create: emptyAction(), update: emptyAction(), delete: emptyAction() },
+    payment: { view: emptyAction(), create: emptyAction(), update: emptyAction(), delete: emptyAction() },
+    finance: { view: emptyAction(), create: emptyAction(), update: emptyAction(), delete: emptyAction() },
     activity: { view: emptyAction(), create: emptyAction(), update: emptyAction(), delete: emptyAction() },
     role: { view: emptyAction(), create: emptyAction(), update: emptyAction(), delete: emptyAction() },
   };

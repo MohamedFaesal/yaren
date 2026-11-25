@@ -2,8 +2,23 @@ import type pg from "pg";
 import { hashPassword } from "../password.js";
 
 /** Fixed ids so restarts stay idempotent. */
-const doctorRoleId = "33333333-3333-4333-8333-333333333333";
-const nurseRoleId = "44444444-4444-4444-8444-444444444444";
+const fixedDoctorRoleId = "33333333-3333-4333-8333-333333333333";
+const fixedNurseRoleId = "44444444-4444-4444-8444-444444444444";
+
+/** Insert the role unless one with the same id or active name exists; return the id in use. */
+async function ensureAccessRole(pool: pg.Pool, id: string, name: string, description: string) {
+  await pool.query(
+    `INSERT INTO access_roles (id, name, description) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+    [id, name, description],
+  );
+  const existing = await pool.query<{ id: string }>(
+    `SELECT id FROM access_roles
+     WHERE id = $1 OR (lower(name) = lower($2) AND deleted_at IS NULL)
+     ORDER BY (id = $1) DESC LIMIT 1`,
+    [id, name],
+  );
+  return existing.rows[0]?.id ?? id;
+}
 const hotelHurghadaId = "a1111111-1111-4111-8111-111111111101";
 const hotelSharmId = "a1111111-1111-4111-8111-111111111102";
 const clinicMamshaId = "b1111111-1111-4111-8111-111111111101";
@@ -47,17 +62,17 @@ export async function seedDummyOrg(pool: pg.Pool) {
   const addedBy = admin.rows[0]?.id;
   if (!addedBy) return;
 
-  await pool.query(
-    `INSERT INTO access_roles (id, name, description)
-     VALUES ($1, 'Doctor Role', 'See patients, visits, and triage in assigned clinics. Pair with the Doctor job position.')
-     ON CONFLICT (id) DO NOTHING`,
-    [doctorRoleId],
+  const doctorRoleId = await ensureAccessRole(
+    pool,
+    fixedDoctorRoleId,
+    "Doctor Role",
+    "See patients, visits, and triage in assigned clinics. Pair with the Doctor job position.",
   );
-  await pool.query(
-    `INSERT INTO access_roles (id, name, description)
-     VALUES ($1, 'Nurse Role', 'Register patients, manage visits, and run triage in assigned clinics. Pair with the Nurse job position.')
-     ON CONFLICT (id) DO NOTHING`,
-    [nurseRoleId],
+  const nurseRoleId = await ensureAccessRole(
+    pool,
+    fixedNurseRoleId,
+    "Nurse Role",
+    "Register patients, manage visits, and run triage in assigned clinics. Pair with the Nurse job position.",
   );
 
   for (const permissionId of doctorPermissions) {

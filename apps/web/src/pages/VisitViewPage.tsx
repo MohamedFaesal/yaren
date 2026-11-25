@@ -5,6 +5,7 @@ import { canAct } from "../access";
 import { useToast } from "../toast";
 import { visitDocumentAccept, visitDocumentIssue, visitDocumentMeta, visitDocumentSizeLabel } from "../visitDocuments";
 import { EncounterDetailsPanel, InvestigationDetailsPanel, MonitoringDetailsPanel, TriageDetailsPanel } from "./VisitCarePanels";
+import { VisitRecordWindow } from "./VisitRecordWindow";
 import { AgeBadge, Card, ConfirmDialog, Detail, IconAction, Page, SecretValue, Section, Summary, formatWhen, messageOf, primary, secondary } from "./ui";
 
 type VisitTab = "details" | "workflow" | "triage" | "encounter" | "monitoring" | "investigations";
@@ -24,6 +25,7 @@ export function VisitViewPage({ token, actor }: { token: string; actor: User }) 
   const [pending, setPending] = useState(false);
   const [uploadingType, setUploadingType] = useState<string | null>(null);
   const [fileError, setFileError] = useState<{ type: string; message: string } | null>(null);
+  const [recordOpen, setRecordOpen] = useState(false);
   const canWrite = canAct(actor, "visit", "update", { ownerId: visit?.patient_added_by, clinicId: visit?.clinic_id })
     || canAct(actor, "visit", "create", { clinicId: visit?.clinic_id });
   const canDelete = canAct(actor, "visit", "delete", { ownerId: visit?.patient_added_by, clinicId: visit?.clinic_id });
@@ -190,6 +192,9 @@ export function VisitViewPage({ token, actor }: { token: string; actor: User }) 
               (visit.status === "to_doctor" || visit.status === "consultation_in_progress" || visit.status === "seen" || visit.status === "waiting_for_investigation" || visit.status === "under_nursing_care" || visit.status === "encounter_complete" || visit.status === "referred" || visit.status === "pending_payment") && (actor.type === "super-admin" || actor.type === "admin" || actor.role === "Doctor")
                 ? <Link className={`${secondary} h-8 px-3 py-0 text-xs`} to={`/patients/to-doctor/${visit.visit_number}/encounter`}>{visit.status === "consultation_in_progress" ? "Resume Encounter" : visit.status === "to_doctor" ? "Start encounter" : "View encounter"}</Link>
                 : null,
+              visit.visit_number
+                ? <button type="button" className={`${primary} h-8 px-3 py-0 text-xs`} onClick={() => setRecordOpen(true)}>Visit record</button>
+                : null,
               visit.status === "encounter_complete" && canWrite
                 ? <button type="button" className={`${primary} h-8 px-3 py-0 text-xs`} disabled={pending} onClick={() => void markPendingPayment()}>Mark pending payment</button>
                 : null,
@@ -221,6 +226,7 @@ export function VisitViewPage({ token, actor }: { token: string; actor: User }) 
             .finally(() => setPending(false));
         }}
       />
+      {recordOpen && visit?.visit_number ? <VisitRecordWindow token={token} visitNumber={visit.visit_number} onClose={() => setRecordOpen(false)} /> : null}
     </Page>
   );
 }
@@ -290,8 +296,10 @@ function VisitDetails({
   fileError: { type: string; message: string } | null;
   uploadDocument: (documentType: string, file: File) => void;
 }) {
+  const referred = visit.status === "referred" || Boolean(visit.referred_hospital_id) || Boolean(visit.referral_note?.trim());
   return (
     <Card>
+      {referred ? <ReferralCard visit={visit} /> : null}
       <Section index="1" title="Stay" />
       <Detail items={[
         {
@@ -385,6 +393,36 @@ type WorkflowStep = {
   spentMs?: number;
   spentOpen?: boolean;
 };
+
+function ReferralCard({ visit }: { visit: PatientVisit }) {
+  return (
+    <section className="mb-6 rounded-2xl border border-violet-200 bg-violet-50 px-4 py-4" aria-label="Referral">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 items-start gap-3">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-violet-700" aria-hidden="true">
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M4 20V7l8-3 8 3v13" /><path d="M12 8.5v5M9.5 11h5" /><path d="M9 20v-3.5h6V20" />
+            </svg>
+          </span>
+          <div className="min-w-0">
+            <p className="text-xs font-semibold uppercase tracking-wide text-violet-700">Referred to hospital</p>
+            <p className="mt-0.5 text-lg font-bold text-ink">{visit.referred_hospital_name ?? "Hospital not recorded"}</p>
+            {visit.referred_hospital_phone ? (
+              <a className="mt-0.5 inline-block font-mono text-sm text-violet-800 hover:underline" href={`tel:${visit.referred_hospital_phone}`}>{visit.referred_hospital_phone}</a>
+            ) : null}
+          </div>
+        </div>
+        {visit.referred_at ? <p className="text-xs font-medium text-violet-800">{formatWhen(visit.referred_at)}</p> : null}
+      </div>
+      {visit.referral_note?.trim() ? (
+        <div className="mt-3 rounded-xl bg-white/70 px-3 py-2.5">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Reason</p>
+          <p className="mt-0.5 whitespace-pre-wrap text-sm text-ink">{visit.referral_note.trim()}</p>
+        </div>
+      ) : null}
+    </section>
+  );
+}
 
 function VisitWorkflow({ visit, investigations }: { visit: PatientVisit; investigations: VisitInvestigation[] }) {
   const [now, setNow] = useState(() => Date.now());
@@ -682,6 +720,11 @@ function finishedAfterMonitoring(visit: PatientVisit) {
   return (visit.status_history ?? []).some((event) => event.to_status === "under_nursing_care");
 }
 
+function referredBody(visit: PatientVisit) {
+  const where = visit.referred_hospital_name ? `The doctor referred the patient to ${visit.referred_hospital_name}.` : "The doctor referred the patient. Hospital not recorded.";
+  return visit.referral_note?.trim() ? `${where} Reason: ${visit.referral_note.trim()}` : where;
+}
+
 function encounterCompleteBody(visit: PatientVisit) {
   if (finishedAfterMonitoring(visit)) return "The doctor ended the encounter after monitoring was completed.";
   return "The doctor completed the encounter with no investigations or monitoring.";
@@ -696,7 +739,7 @@ function statusStep(status: VisitCareStatus, visit: PatientVisit): WorkflowStep 
     waiting_for_investigation: { title: "Waiting for Investigation", body: "The doctor ordered investigations. Results are still outstanding." },
     under_nursing_care: { title: "Under Nursing Care", body: "The doctor ordered monitoring for the nurse." },
     encounter_complete: { title: "Encounter Complete", body: encounterCompleteBody(visit) },
-    referred: { title: "Referred", body: "The doctor referred the patient." },
+    referred: { title: "Referred", body: referredBody(visit) },
     pending_payment: { title: "Pending payment", body: "The visit is encounter complete and ready to be paid." },
     patient_left: { title: "Patient Left", body: "The patient left before being sent to the doctor." },
   };
@@ -737,7 +780,7 @@ function careSteps(visit: PatientVisit, investigations: VisitInvestigation[], no
     return [...shared, { status: "encounter_complete", title: "Encounter Complete", body: encounterCompleteBody(visit) }];
   }
   if (visit.status === "referred") {
-    return [...shared, { status: "referred", title: "Referred", body: "The doctor referred the patient." }];
+    return [...shared, { status: "referred", title: "Referred", body: referredBody(visit) }];
   }
   if (visit.status === "under_nursing_care") {
     return [...shared, { status: "under_nursing_care", title: "Under Nursing Care", body: "The doctor ordered monitoring for the nurse." }];

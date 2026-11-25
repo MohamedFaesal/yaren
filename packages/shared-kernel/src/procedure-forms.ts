@@ -283,7 +283,7 @@ function listedServices(raw: unknown): ProcedureServiceValue[] {
   return services;
 }
 
-function serviceMatches(service: { code: string; name: string }, match: ProcedureServiceMatch) {
+export function serviceMatches(service: { code: string; name: string }, match: ProcedureServiceMatch) {
   return Boolean((match.code && service.code === match.code) || (match.name && match.name.test(service.name)));
 }
 

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
-import { procedureDetailErrors, procedureFieldActive, procedureFields, procedureFormById, procedureServiceCharges, quantityForAssociatedService, quantityForProcedureForm, readServices, readStaff, readText, type ProcedureDetails, type ProcedureField, type ProcedureFormDefinition, type ProcedureServiceValue } from "@yaren/shared-kernel";
+import { procedureDetailErrors, procedureFieldActive, procedureFields, procedureFormById, procedureServiceCharges, quantityForAssociatedService, quantityForProcedureForm, readServices, readStaff, readText, serviceMatches, type ProcedureDetails, type ProcedureField, type ProcedureFormDefinition, type ProcedureServiceValue } from "@yaren/shared-kernel";
 import {
   api,
   isUuid,
@@ -19,7 +19,10 @@ import {
   type MedicationOrder,
   type PatientVisit,
   type ProcedureOrder,
+  type User,
 } from "../api";
+import { canAct } from "../access";
+import { ReferralFields } from "./ReferralFields";
 import { useToast } from "../toast";
 import { Page, RemoveButton, SearchSelect, field, fieldInvalid, label, messageOf, primary, secondary } from "./ui";
 
@@ -68,7 +71,7 @@ function readPlanTab(value: string | null): PlanTab {
   return value && planTabs.has(value as PlanTab) ? value as PlanTab : "medications";
 }
 
-export function EncounterPage({ token }: { token: string }) {
+export function EncounterPage({ token, actor }: { token: string; actor: User }) {
   const { id: routeKey } = useParams();
   const navigate = useNavigate();
   const [caseId, setCaseId] = useState<string | null>(routeKey && isUuid(routeKey) ? routeKey : null);
@@ -83,6 +86,9 @@ export function EncounterPage({ token }: { token: string }) {
   const [finishChoice, setFinishChoice] = useState<FinishOutcome | null>(null);
   const [finishNurseId, setFinishNurseId] = useState("");
   const [finishNurseError, setFinishNurseError] = useState<string | null>(null);
+  const [referHospitalId, setReferHospitalId] = useState("");
+  const [referHospitalName, setReferHospitalName] = useState("");
+  const [referErrors, setReferErrors] = useState<{ hospital?: string }>({});
   const [nurses, setNurses] = useState<{ id: string; name: string }[]>([]);
   const [nursesLoading, setNursesLoading] = useState(false);
   const tab = readEncounterTab(params.get("section"));
@@ -358,6 +364,10 @@ export function EncounterPage({ token }: { token: string }) {
       setFinishNurseError("Choose the nurse who will handle this patient.");
       return;
     }
+    if (outcome === "refer" && !referHospitalId) {
+      setReferErrors({ hospital: "Choose the hospital the patient is referred to." });
+      return;
+    }
     setSaving(true);
     setError(null);
     setFinishNurseError(null);
@@ -370,11 +380,12 @@ export function EncounterPage({ token }: { token: string }) {
           ...withoutIncompleteRows(form),
           outcome,
           ...(outcome === "send" ? { assigned_nurse_id: finishNurseId } : {}),
+          ...(outcome === "refer" ? { referred_hospital_id: referHospitalId } : {}),
         }),
       }, token);
       if (id) localStorage.removeItem(savedStepsKey(id));
       if (outcome === "complete") toast.success("Encounter Complete", `${patientName}'s encounter is complete.`);
-      else if (outcome === "refer") toast.success("Referred", `${patientName} was referred.`);
+      else if (outcome === "refer") toast.success("Referred", `${patientName} was referred to ${referHospitalName || "the hospital"}.`);
       else toast.success("Sent to nurse", `${patientName} was sent to ${nurseName ?? "the nurse"}.`);
       navigate("/patients/to-doctor");
     } catch (caught) {
@@ -896,6 +907,17 @@ export function EncounterPage({ token }: { token: string }) {
             setFinishNurseId(value);
             setFinishNurseError(null);
           }}
+          token={token}
+          canCreateHospital={canAct(actor, "hospital", "create")}
+          referHospitalId={referHospitalId}
+          referHospitalName={referHospitalName}
+          referErrors={referErrors}
+          onReferHospitalChange={(value, name) => {
+            setReferHospitalId(value);
+            setReferHospitalName(name);
+            setReferErrors((current) => ({ ...current, hospital: undefined }));
+          }}
+          onReferErrors={setReferErrors}
           onCancel={() => {
             if (saving) return;
             setConfirmFinish(false);
@@ -1122,6 +1144,8 @@ export function reconcileProcedures(orders: MedicationOrder[], procedures: Proce
     const item = catalog.find((entry) => entry.id === order.medication_id);
     const services = item?.routes?.find((entry) => entry.route === order.route)?.services ?? [];
     for (const service of services) {
+      // 0 = no monitoring needed: no monitoring charge and no hand-off to nursing.
+      if (order.monitoring_duration_value === 0 && isMonitoringService(service)) continue;
       if (service.charge_once_per_plan) {
         planServices.set(service.id, service);
         continue;
@@ -1399,6 +1423,13 @@ function FinishEncounterDialog({
   onNurseError,
   onCancel,
   onConfirm,
+  token,
+  canCreateHospital,
+  referHospitalId,
+  referHospitalName,
+  referErrors,
+  onReferHospitalChange,
+  onReferErrors,
 }: {
   patientName: string;
   handoff: boolean;
@@ -1413,6 +1444,13 @@ function FinishEncounterDialog({
   onNurseError: (message: string) => void;
   onCancel: () => void;
   onConfirm: () => void;
+  token: string;
+  canCreateHospital: boolean;
+  referHospitalId: string;
+  referHospitalName: string;
+  referErrors: { hospital?: string };
+  onReferHospitalChange: (id: string, name: string) => void;
+  onReferErrors: (errors: { hospital?: string }) => void;
 }) {
   const [reviewing, setReviewing] = useState(false);
   useEffect(() => {
@@ -1434,7 +1472,7 @@ function FinishEncounterDialog({
     {
       id: "refer",
       title: "Refer",
-      detail: handoff ? "An investigation or monitoring service is ordered." : "No investigations or monitoring. Status becomes Referred.",
+      detail: handoff ? "An investigation or monitoring service is ordered." : "Send the patient to a hospital. Status becomes Referred.",
       disabled: handoff,
     },
     {
@@ -1448,7 +1486,7 @@ function FinishEncounterDialog({
   const confirmLabel = choice === "refer" ? "Refer" : choice === "send" ? "Send to Nurse" : "Complete Encounter";
   const confirmPendingLabel = choice === "refer" ? "Referring…" : choice === "send" ? "Sending…" : "Completing…";
   const confirmDetail = choice === "refer"
-    ? `${patientName}'s visit will be marked Referred. The note can no longer be edited.`
+    ? `${patientName} will be referred to ${referHospitalName || "the chosen hospital"}. The note can no longer be edited.`
     : choice === "send"
       ? `${patientName} will be sent to ${nurseName}. The note can no longer be edited.`
       : `${patientName}'s visit will be marked Encounter Complete. The note can no longer be edited.`;
@@ -1462,7 +1500,7 @@ function FinishEncounterDialog({
       }}
     >
       <div
-        className="triage-dialog-panel w-full max-w-lg rounded-2xl bg-surface p-6 shadow-dialog"
+        className="triage-dialog-panel max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-2xl bg-surface p-6 shadow-dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby="finish-encounter-title"
@@ -1495,7 +1533,7 @@ function FinishEncounterDialog({
                     className={`w-full rounded-xl border px-4 py-3 text-left ${item.disabled ? "cursor-not-allowed border-line-soft bg-surface-2 text-muted" : selected ? "border-blue bg-panel" : "border-line bg-surface hover:border-blue"}`}
                     onClick={() => {
                       onChoose(item.id);
-                      if (item.id !== "send") setReviewing(true);
+                      if (item.id === "complete") setReviewing(true);
                     }}
                   >
                     <span className="block text-sm font-semibold text-ink">{item.title}</span>
@@ -1529,9 +1567,38 @@ function FinishEncounterDialog({
                 )}
               </div>
             ) : null}
+            {choice === "refer" ? (
+              <div className="mt-4 rounded-xl border border-line-soft bg-surface-2/60 p-3">
+                <ReferralFields
+                  token={token}
+                  canCreateHospital={canCreateHospital}
+                  hospitalId={referHospitalId}
+                  hospitalError={referErrors.hospital}
+                  disabled={pending}
+                  onHospitalChange={(value, hospital) => onReferHospitalChange(value, hospital?.name ?? "")}
+                />
+              </div>
+            ) : null}
             {error ? <p className="mt-3 text-sm text-danger">{error}</p> : null}
             <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <button type="button" className={`${secondary} w-full sm:w-auto`} onClick={onCancel} disabled={pending}>Cancel</button>
+              {choice === "refer" ? (
+                <button
+                  type="button"
+                  className={`${primary} w-full sm:w-auto`}
+                  disabled={pending}
+                  onClick={() => {
+                    const next = {
+                      hospital: referHospitalId ? undefined : "Choose the hospital the patient is referred to.",
+                    };
+                    onReferErrors(next);
+                    if (next.hospital) return;
+                    setReviewing(true);
+                  }}
+                >
+                  Continue
+                </button>
+              ) : null}
               {choice === "send" ? (
                 <button
                   type="button"
@@ -2134,7 +2201,7 @@ function MedicationOrderRow({
     row.infusion_duration_value != null ? `Infusion ${row.infusion_duration_value} h` : "",
     row.flow_rate ? `at ${row.flow_rate}` : "",
     diluent ? `in ${diluent}${row.diluent_volume_value != null ? ` ${row.diluent_volume_value} mL` : ""}` : "",
-    row.monitoring_duration_value != null ? `Monitor ${row.monitoring_duration_value} ${row.monitoring_duration_unit || "hours"}` : "",
+    row.monitoring_duration_value === 0 ? "No monitoring" : row.monitoring_duration_value != null ? `Monitor ${row.monitoring_duration_value} ${row.monitoring_duration_unit || "hours"}` : "",
   ].filter(Boolean).join(" · ");
   return (
     <li className={`rounded-xl border bg-surface transition ${invalid ? "border-danger" : "border-line hover:border-line-strong"}`}>
@@ -2668,7 +2735,28 @@ export function MedicationOrderDialog({
                   <p className="mt-1 text-xs text-muted">I.V. infusion is charged once for this order.</p>
                   {monitors ? (
                     <div className="mt-4">
-                      <span className={label}>Monitoring Duration <span className="text-danger">*</span></span>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className={label}>Monitoring Duration <span className="text-danger">*</span></span>
+                        <label className={`inline-flex items-center gap-2 text-sm font-medium text-ink ${locked ? "opacity-60" : "cursor-pointer"}`}>
+                          <input
+                            type="checkbox"
+                            className="h-4 w-4 accent-[var(--color-blue)]"
+                            disabled={locked}
+                            checked={draft.monitoring_duration_value === 0}
+                            onChange={(event) => setDraft((current) => ({
+                              ...current,
+                              monitoring_duration_value: event.target.checked ? 0 : null,
+                              monitoring_duration_unit: current.monitoring_duration_unit || "hours",
+                            }))}
+                          />
+                          No monitoring needed
+                        </label>
+                      </div>
+                      {draft.monitoring_duration_value === 0 ? (
+                        <p className="mt-1 rounded-lg border border-line-soft bg-surface-2 px-3 py-2 text-sm text-muted-strong">
+                          No monitoring after this medication. It isn't charged and nursing won't be asked to monitor the patient for it.
+                        </p>
+                      ) : (
                       <AmountWithUnit
                         amountLabel="Monitoring duration"
                         unitLabel="Monitoring duration unit"
@@ -2681,12 +2769,14 @@ export function MedicationOrderDialog({
                         invalid={Boolean(problems.monitoring)}
                         onAmount={(raw) => {
                           const amount = raw ? Number(raw) : null;
-                          const monitoring_duration_value = amount != null && Number.isFinite(amount) && amount > 0 ? Math.round(amount * 100) / 100 : null;
+                          const monitoring_duration_value = amount != null && Number.isFinite(amount) && amount >= 0 ? Math.round(amount * 100) / 100 : null;
                           setDraft((current) => ({ ...current, monitoring_duration_value, monitoring_duration_unit: current.monitoring_duration_unit || "hours" }));
                         }}
                         onUnit={(value) => setDraft((current) => ({ ...current, monitoring_duration_unit: value as MedicationOrder["monitoring_duration_unit"] }))}
                       />
+                      )}
                       <FieldError message={problems.monitoring} />
+                      {draft.monitoring_duration_value !== 0 ? <p className="mt-1 text-xs text-muted">Not needed? Tick “No monitoring needed” or enter 0.</p> : null}
                       {monitoringBilled != null ? <p className="mt-1 text-xs text-muted">{formatQuantity(monitoringBilled)} {monitoringBilled === 1 ? "hour is" : "hours are"} charged at the hourly rate.</p> : null}
                     </div>
                   ) : null}
@@ -3088,6 +3178,12 @@ export function ProcedureOrderDialog({
                           procedureId={draft.procedure_id}
                           nationality={nationality}
                           onChange={(value) => writeDetail(item, value)}
+                          onDiscard={item.whenAssociated ? () => {
+                            const listField = fields.find((other) => other.kind === "associated-services");
+                            if (!listField) return;
+                            const kept = readServices(draft.details ?? {}, listField.id).filter((service) => !serviceMatches(service, item.whenAssociated!));
+                            writeDetail(listField, kept.length > 0 ? kept : null);
+                          } : undefined}
                         />
                       ))}
                     </div>
@@ -3130,6 +3226,7 @@ function ProcedureFormField({
   procedureId,
   nationality,
   onChange,
+  onDiscard,
 }: {
   field: ProcedureField;
   fields: readonly ProcedureField[];
@@ -3142,6 +3239,8 @@ function ProcedureFormField({
   procedureId: string | null;
   nationality: string | null | undefined;
   onChange: (value: ProcedureDetails[string] | null) => void;
+  /** For a field that only exists because of an associated service: drop that service (e.g. no monitoring needed). */
+  onDiscard?: () => void;
 }) {
   const currency = nationality === "Egyptian" ? "EGP" : "EUR";
   if (!procedureFieldActive(item, details)) return null;
@@ -3154,10 +3253,17 @@ function ProcedureFormField({
 
   return (
     <div>
-      <span className={label}>
-        {item.label}{" "}
-        {item.required ? <span className="text-danger">*</span> : <span className="font-medium text-muted">(optional)</span>}
-      </span>
+      <div className="flex flex-wrap items-center justify-between gap-x-2">
+        <span className={label}>
+          {item.label}{" "}
+          {item.required ? <span className="text-danger">*</span> : <span className="font-medium text-muted">(optional)</span>}
+        </span>
+        {onDiscard && !locked ? (
+          <button type="button" className="text-xs font-semibold text-blue hover:underline" onClick={onDiscard}>
+            {/monitor/i.test(item.label) ? "No monitoring needed" : "Not needed"}
+          </button>
+        ) : null}
+      </div>
       {item.kind === "staff" ? (
         <SearchSelect
           fixedMenu

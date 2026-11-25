@@ -9,6 +9,9 @@ import { ClinicViewPage } from "./pages/ClinicViewPage";
 import { HotelFormPage } from "./pages/HotelFormPage";
 import { HotelsPage } from "./pages/HotelsPage";
 import { HotelViewPage } from "./pages/HotelViewPage";
+import { HospitalFormPage } from "./pages/HospitalFormPage";
+import { HospitalsPage } from "./pages/HospitalsPage";
+import { HospitalViewPage } from "./pages/HospitalViewPage";
 import { ActivityPage } from "./pages/ActivityPage";
 import { RolesPage } from "./pages/RolesPage";
 import { RoleFormPage } from "./pages/RoleFormPage";
@@ -27,6 +30,7 @@ import { InvestigationsPage } from "./pages/InvestigationsPage";
 import { DoctorCasesPage } from "./pages/DoctorCasesPage";
 import { EncounterPage } from "./pages/EncounterPage";
 import { SettingsPage } from "./pages/SettingsPage";
+import { ExchangeRatesPage } from "./pages/ExchangeRatesPage";
 import { ServicesPage } from "./pages/ServicesPage";
 import { MedicationsPage } from "./pages/MedicationsPage";
 import { VisitFormPage } from "./pages/VisitFormPage";
@@ -115,6 +119,10 @@ export function App() {
           <Route path="/hotels/new" element={<HotelFormPage token={session.token} actor={session.user} />} />
           <Route path="/hotels/:id/edit" element={<HotelFormPage token={session.token} actor={session.user} />} />
           <Route path="/hotels/:id" element={<HotelViewPage token={session.token} actor={session.user} />} />
+          <Route path="/hospitals" element={<HospitalsPage token={session.token} actor={session.user} />} />
+          <Route path="/hospitals/new" element={<HospitalFormPage token={session.token} actor={session.user} />} />
+          <Route path="/hospitals/:id/edit" element={<HospitalFormPage token={session.token} actor={session.user} />} />
+          <Route path="/hospitals/:id" element={<HospitalViewPage token={session.token} actor={session.user} />} />
           <Route path="/clinics" element={<ClinicsPage token={session.token} actor={session.user} />} />
           <Route path="/clinics/new" element={<ClinicFormPage token={session.token} actor={session.user} />} />
           <Route path="/clinics/:id/edit" element={<ClinicFormPage token={session.token} actor={session.user} />} />
@@ -123,7 +131,7 @@ export function App() {
           <Route path="/patients/triage" element={<TriagePage token={session.token} actor={session.user} />} />
           <Route path="/patients/investigations" element={<InvestigationsPage token={session.token} actor={session.user} />} />
           <Route path="/patients/to-doctor" element={<DoctorCasesPage token={session.token} actor={session.user} />} />
-          <Route path="/patients/to-doctor/:id/encounter" element={<EncounterPage token={session.token} />} />
+          <Route path="/patients/to-doctor/:id/encounter" element={<EncounterPage token={session.token} actor={session.user} />} />
           <Route path="/patients/visits" element={<VisitsPage token={session.token} actor={session.user} />} />
           <Route path="/patients/register" element={<RegisterPage token={session.token} actor={session.user} />} />
           <Route path="/patients/registrar" element={<RegistrarDashboardPage token={session.token} actor={session.user} />} />
@@ -138,6 +146,7 @@ export function App() {
           <Route path="/visits/:visitNumber" element={<VisitViewPage token={session.token} actor={session.user} />} />
           <Route path="/activity" element={<ActivityPage token={session.token} />} />
           <Route path="/settings" element={<SettingsPage token={session.token} />} />
+          <Route path="/exchange-rates" element={<ExchangeRatesPage token={session.token} actor={session.user} />} />
           <Route path="/services" element={<ServicesPage token={session.token} actor={session.user} />} />
           <Route path="/medications" element={<MedicationsPage token={session.token} actor={session.user} />} />
           <Route path="/roles" element={<RolesPage token={session.token} actor={session.user} />} />
@@ -232,10 +241,11 @@ function AppShell({
           </NavSection>
           <NavSection
             title="Network"
-            show={canAct(user, "hotel", "view") || canAct(user, "clinic", "view")}
+            show={canAct(user, "hotel", "view") || canAct(user, "clinic", "view") || canAct(user, "hospital", "view")}
           >
             {canAct(user, "hotel", "view") ? <NavLink to="/hotels" className={navClass}><HotelIcon />Hotels</NavLink> : null}
             {canAct(user, "clinic", "view") ? <NavLink to="/clinics" className={navClass}><ClinicIcon />Clinics</NavLink> : null}
+            {canAct(user, "hospital", "view") ? <NavLink to="/hospitals" className={navClass}><HospitalIcon />Hospitals</NavLink> : null}
           </NavSection>
           <NavSection
             title="People & access"
@@ -244,9 +254,10 @@ function AppShell({
             {canAct(user, "user", "view") ? <NavLink to="/users" className={navClass}><UsersIcon />Users</NavLink> : null}
             {canAct(user, "role", "view") ? <NavLink to="/roles" className={navClass}><RolesIcon />Roles</NavLink> : null}
           </NavSection>
-          <NavSection title="System" show={canAct(user, "activity", "view") || canManageSettings(user)}>
+          <NavSection title="System" show={canAct(user, "activity", "view") || canManageSettings(user) || canAct(user, "invoice", "view") || canAct(user, "finance", "update")}>
             {canAct(user, "activity", "view") ? <NavLink to="/activity" className={navClass}><ActivityIcon />Activity</NavLink> : null}
             {canManageSettings(user) ? <NavLink to="/settings" className={navClass}><SettingsIcon />General settings</NavLink> : null}
+            {canAct(user, "invoice", "view") || canAct(user, "finance", "update") ? <NavLink to="/exchange-rates" className={navClass}><RatesIcon />Exchange rates</NavLink> : null}
           </NavSection>
         </nav>
         <div className="mt-4 flex items-center gap-3 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5">
@@ -657,7 +668,8 @@ function heading(pathname: string) {
     }
     return "Patient";
   }
-  const name = section === "users" ? "Users" : section === "hotels" ? "Hotels" : section === "clinics" ? "Clinics" : section;
+  const sectionNames: Record<string, string> = { "exchange-rates": "Exchange rates", users: "Users", hotels: "Hotels", hospitals: "Hospitals", clinics: "Clinics", visits: "Visits" };
+  const name = sectionNames[section] ?? (section ? section.charAt(0).toUpperCase() + section.slice(1) : section);
   if (!id) return name;
   if (id === "new") return `New ${name.slice(0, -1).toLowerCase()}`;
   if (action === "edit") return `Edit ${name.slice(0, -1).toLowerCase()}`;
@@ -674,6 +686,10 @@ function CloseIcon() {
 
 function RolesIcon() {
   return <Icon><path d="M8 11V8a4 4 0 0 1 8 0v3" /><rect x="6" y="11" width="12" height="9" rx="2" /></Icon>;
+}
+
+function RatesIcon() {
+  return <Icon><path d="M4 8h13l-3-3M20 16H7l3 3" /></Icon>;
 }
 
 function SettingsIcon() {
@@ -694,6 +710,10 @@ function UsersIcon() {
 
 function HotelIcon() {
   return <Icon><path d="M4 20V8l8-4 8 4v12" /><path d="M9 20v-6h6v6" /><path d="M4 12h16" /></Icon>;
+}
+
+function HospitalIcon() {
+  return <Icon><path d="M4 20V7l8-3 8 3v13" /><path d="M12 8.5v5M9.5 11h5" /><path d="M9 20v-3.5h6V20" /></Icon>;
 }
 
 function ClinicIcon() {

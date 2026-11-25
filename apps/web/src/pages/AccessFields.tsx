@@ -6,10 +6,14 @@ import { useEffect, useState } from "react";
 const groups = [
   { id: "user", label: "Users" },
   { id: "hotel", label: "Hotels" },
+  { id: "hospital", label: "Hospitals" },
   { id: "clinic", label: "Clinics" },
   { id: "patient", label: "Patients" },
   { id: "visit", label: "Visits" },
   { id: "triage", label: "Triage" },
+  { id: "invoice", label: "Invoices" },
+  { id: "payment", label: "Payments" },
+  { id: "finance", label: "Finance approvals" },
   { id: "activity", label: "Activity" },
   { id: "role", label: "Roles" },
 ];

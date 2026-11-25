@@ -100,6 +100,9 @@ const visitColumns = `v.id, v.visit_number, v.patient_id, v.passport_number, v.p
   v.clinic_id, c.name AS clinic_name, h.name AS hotel_name,
   v.status, v.monitoring_status, ${investigationPhaseSql("v")} AS investigation_phase, v.status_changed_at, v.assigned_doctor_id, d.name AS assigned_doctor_name,
   EXTRACT(YEAR FROM age((v.created_at AT TIME ZONE 'UTC')::date, p.birthdate))::int AS patient_age_at_visit,
+  v.referral_note, v.referred_at, v.referred_hospital_id,
+  (SELECT rh.name FROM hospitals rh WHERE rh.id = v.referred_hospital_id) AS referred_hospital_name,
+  (SELECT rh.phone FROM hospitals rh WHERE rh.id = v.referred_hospital_id) AS referred_hospital_phone,
   v.created_at, v.updated_at, v.deleted_at`;
 
 export function registerPatients(app: FastifyInstance, pool: pg.Pool) {
@@ -245,13 +248,19 @@ export function registerPatients(app: FastifyInstance, pool: pg.Pool) {
     }
     const result = await pool.query<RegistrarDashboardRow>(
       `SELECT v.id, v.visit_number, v.patient_id, v.status, v.visit_type, v.created_at, v.status_changed_at,
-              v.passport_number, p.name AS patient_name, p.mrn AS patient_mrn, p.gender AS patient_gender,
+              v.passport_number, v.hotel_room_no, ho.name AS hotel_name,
+              ps.name AS professional_service_name, ps.code AS professional_service_code,
+              (SELECT rh.name FROM hospitals rh WHERE rh.id = v.referred_hospital_id) AS referred_hospital_name,
+              p.name AS patient_name, p.mrn AS patient_mrn, p.gender AS patient_gender,
               EXTRACT(YEAR FROM age((v.created_at AT TIME ZONE 'UTC')::date, p.birthdate))::int AS patient_age,
               d.name AS assigned_doctor_name,
               ${investigationPhaseSql("v")} AS investigation_phase,
               hist.was_complete, hist.was_referred, hist.completed_at
        FROM patient_visits v
        JOIN patients p ON p.id = v.patient_id
+       LEFT JOIN clinics c ON c.id = v.clinic_id
+       LEFT JOIN hotels ho ON ho.id = c.hotel_id
+       LEFT JOIN medical_services ps ON ps.id = v.professional_service_id
        LEFT JOIN users d ON d.id = v.assigned_doctor_id
        LEFT JOIN LATERAL (
          SELECT bool_or(h.to_status IN ('encounter_complete', 'referred')) AS was_complete,
@@ -264,7 +273,18 @@ export function registerPatients(app: FastifyInstance, pool: pg.Pool) {
        ORDER BY v.created_at ASC`,
       values,
     );
-    return presentRegistrarDashboard(from, to, result.rows, query);
+    // Same-length period just before the range, for the "vs yesterday" trend on Registered.
+    const days = Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
+    const previousTo = shiftCalendarDay(from, -1);
+    const previousFrom = shiftCalendarDay(from, -days);
+    const previous = await pool.query<{ count: string }>(
+      `SELECT count(*) FROM patient_visits v JOIN patients p ON p.id = v.patient_id WHERE ${clauses.join(" AND ")}`,
+      [previousFrom, previousTo, ...values.slice(2)],
+    );
+    return {
+      ...presentRegistrarDashboard(from, to, result.rows, query),
+      previous: { from: previousFrom, to: previousTo, registered: Number(previous.rows[0]?.count ?? 0) },
+    };
   });
 
   app.post("/api/patients/register", { preHandler: authenticate }, async (request, reply) => {
@@ -1062,7 +1082,7 @@ async function listVisits(pool: Db, patientId: string, where?: { sql: string; pa
   return result.rows;
 }
 
-async function findVisitByNumber(pool: pg.Pool, visitNumber: string) {
+export async function findVisitByNumber(pool: pg.Pool, visitNumber: string) {
   const found = await pool.query<{ id: string; patient_id: string }>(
     `SELECT v.id, v.patient_id
      FROM patient_visits v
@@ -1233,6 +1253,11 @@ type RegistrarDashboardRow = {
   created_at: Date | string;
   status_changed_at: Date | string | null;
   passport_number: string | null;
+  hotel_room_no: string | null;
+  hotel_name: string | null;
+  professional_service_name: string | null;
+  professional_service_code: string | null;
+  referred_hospital_name: string | null;
   patient_name: string;
   patient_mrn: string;
   patient_gender: string;
@@ -1278,6 +1303,12 @@ function isCalendarDay(value: string) {
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 
+function shiftCalendarDay(day: string, delta: number) {
+  const date = new Date(`${day}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + delta);
+  return date.toISOString().slice(0, 10);
+}
+
 function utcCalendarDay() {
   return new Date().toISOString().slice(0, 10);
 }
@@ -1297,6 +1328,7 @@ function emptyRegistrarDashboard(from: string, to: string) {
     flow: registrarFlowStages.map((stage) => ({ stage, count: 0 })),
     queue: [],
     completed: [],
+    left: [],
   };
 }
 
@@ -1347,8 +1379,13 @@ function presentRegistrarDashboard(from: string, to: string, rows: RegistrarDash
     patient_gender: string;
     patient_age: number | null;
     visit_type: string;
+    service_name: string | null;
+    service_code: string | null;
     stage: string;
     created_at: string;
+    stage_since: string | null;
+    hotel_room_no: string | null;
+    hotel_name: string | null;
     assigned_doctor_name: string | null;
   }[] = [];
   const completed: {
@@ -1357,10 +1394,28 @@ function presentRegistrarDashboard(from: string, to: string, rows: RegistrarDash
     patient_id: string;
     patient_name: string;
     patient_mrn: string;
+    patient_gender: string;
+    patient_age: number | null;
     visit_type: string;
+    service_name: string | null;
+    service_code: string | null;
     registered_at: string;
     completed_at: string | null;
     outcome: "in_clinic" | "left" | "referred";
+    referred_hospital_name: string | null;
+  }[] = [];
+  const leftVisits: {
+    id: string;
+    visit_number: string;
+    patient_id: string;
+    patient_name: string;
+    patient_mrn: string;
+    patient_gender: string;
+    patient_age: number | null;
+    visit_type: string;
+    registered_at: string;
+    left_at: string | null;
+    after_encounter: boolean;
   }[] = [];
 
   for (const row of rows) {
@@ -1378,8 +1433,24 @@ function presentRegistrarDashboard(from: string, to: string, rows: RegistrarDash
     if (!left) counts.set(flow, (counts.get(flow) ?? 0) + 1);
 
     const createdAt = isoTimestamp(row.created_at) ?? new Date(0).toISOString();
-    const searchable = `${row.patient_name} ${row.patient_mrn} ${row.passport_number ?? ""}`.toLowerCase();
-    if (!left && registrarQueueMatch(query.stage, flow) && (!needle || searchable.includes(needle))) {
+    const searchable = `${row.patient_name} ${row.patient_mrn} ${row.passport_number ?? ""} ${row.hotel_room_no ?? ""}`.toLowerCase();
+    const matches = !needle || searchable.includes(needle);
+    if (left && matches) {
+      leftVisits.push({
+        id: row.id,
+        visit_number: row.visit_number,
+        patient_id: row.patient_id,
+        patient_name: row.patient_name,
+        patient_mrn: row.patient_mrn,
+        patient_gender: row.patient_gender,
+        patient_age: row.patient_age,
+        visit_type: row.visit_type,
+        registered_at: createdAt,
+        left_at: isoTimestamp(row.status_changed_at),
+        after_encounter: clinicallyComplete,
+      });
+    }
+    if (!left && registrarQueueMatch(query.stage, flow) && matches) {
       queue.push({
         id: row.id,
         visit_number: row.visit_number,
@@ -1389,13 +1460,18 @@ function presentRegistrarDashboard(from: string, to: string, rows: RegistrarDash
         patient_gender: row.patient_gender,
         patient_age: row.patient_age,
         visit_type: row.visit_type,
+        service_name: row.professional_service_name,
+        service_code: row.professional_service_code,
         stage: flow,
         created_at: createdAt,
+        stage_since: isoTimestamp(row.status_changed_at),
+        hotel_room_no: row.hotel_room_no,
+        hotel_name: row.hotel_name,
         assigned_doctor_name: row.assigned_doctor_name,
       });
     }
 
-    if (clinicallyComplete) {
+    if (clinicallyComplete && matches) {
       const completedAt = isoTimestamp(row.completed_at)
         ?? ((row.status === "encounter_complete" || row.status === "referred") ? isoTimestamp(row.status_changed_at) : null);
       completed.push({
@@ -1404,10 +1480,15 @@ function presentRegistrarDashboard(from: string, to: string, rows: RegistrarDash
         patient_id: row.patient_id,
         patient_name: row.patient_name,
         patient_mrn: row.patient_mrn,
+        patient_gender: row.patient_gender,
+        patient_age: row.patient_age,
         visit_type: row.visit_type,
+        service_name: row.professional_service_name,
+        service_code: row.professional_service_code,
         registered_at: createdAt,
         completed_at: completedAt,
         outcome: registrarOutcome(row.status),
+        referred_hospital_name: row.referred_hospital_name,
       });
     }
   }
@@ -1418,7 +1499,8 @@ function presentRegistrarDashboard(from: string, to: string, rows: RegistrarDash
   for (const [stage, count] of counts) {
     if (!known.has(stage) && count > 0) flow.push({ stage, count });
   }
-  return { from, to, kpis, flow, queue, completed };
+  leftVisits.sort((a, b) => (b.left_at ?? b.registered_at).localeCompare(a.left_at ?? a.registered_at));
+  return { from, to, kpis, flow, queue, completed, left: leftVisits };
 }
 
 function readVisitListQuery(query: unknown) {

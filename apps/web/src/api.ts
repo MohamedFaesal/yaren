@@ -24,7 +24,7 @@ export type User = {
 
 export type ActionGrant = { level: "all" | "own" | "none"; allClinics: boolean; clinicIds: string[] };
 export type ResourceGrants = Record<"view" | "create" | "update" | "delete", ActionGrant>;
-export type Access = { bypass: boolean } & Record<"user" | "hotel" | "clinic" | "patient" | "visit" | "triage" | "activity" | "role", ResourceGrants>;
+export type Access = { bypass: boolean } & Record<"user" | "hotel" | "hospital" | "invoice" | "payment" | "finance" | "clinic" | "patient" | "visit" | "triage" | "activity" | "role", ResourceGrants>;
 
 export type Permission = { id: string; resource: string; action: string; ownership: string; clinic_scoped: boolean; description: string };
 export type AccessRole = {
@@ -41,6 +41,26 @@ export type UserAssignment = { id?: string; role_id: string; role_name?: string;
 export type UserGrant = { id?: string; permission_id: string; all_clinics: boolean; clinic_ids: string[] };
 
 export type Location = { city: string; area: string; lat: number; lng: number };
+
+export type Hospital = {
+  id: string;
+  name: string;
+  location: { city: string; area: string; lat: number | null; lng: number | null };
+  phone: string;
+  emergency_phone: string;
+  email: string;
+  notes: string;
+  is_active: boolean;
+  referral_count: number;
+  added_by: string;
+  added_by_name: string;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+};
+
+/** Active hospital as offered in the referral picker. */
+export type HospitalOption = { id: string; name: string; city: string; area: string; phone: string; emergency_phone: string };
 
 export type TourismArea = { name: string; lat: number; lng: number };
 export type TourismCity = { name: string; lat: number; lng: number; areas: TourismArea[] };
@@ -65,11 +85,170 @@ export type Clinic = {
   area: string;
   lat: number;
   lng: number;
+  phone?: string;
+  alt_phone?: string;
+  email?: string;
+  website?: string;
+  address?: string;
   added_by: string;
   added_by_name: string;
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
+};
+
+/** Doctor details printed on medical reports. */
+export type ReportCredentials = { specialty: string; syndicate_number: string; signature_url: string | null };
+
+/** Editable report text; each save is a new version. */
+export type VisitReportContent = {
+  chief_complaint: string;
+  history_of_present_illness: string;
+  past_history: string;
+  examination: string;
+  diagnosis: string;
+  management_plan: string;
+};
+
+export type VisitRecordOutcome = "open" | "in_clinic" | "left" | "referred";
+
+export type PaymentCurrency = "EUR" | "USD" | "EGP" | "GBP";
+export type PaymentMethod = "cash" | "credit_card" | "debit_card" | "bank_transfer" | "online" | "other";
+export type InvoicePaymentStatus = "draft" | "unpaid" | "partially_paid" | "paid" | "settled" | "void";
+
+export type ExchangeRate = { currency: "USD" | "EGP" | "GBP"; rate: number; source: string; created_at: string; set_by_name: string | null };
+
+export type InvoiceLine = {
+  id: string;
+  position: number;
+  source: "visit_type" | "procedure" | "associated" | "medication" | "diluent" | "investigation" | "catalog" | "custom";
+  service_id: string | null;
+  code: string;
+  description: string;
+  group_label: string;
+  quantity: number;
+  unit_price: number;
+  amount: number;
+  original_description: string | null;
+  original_quantity: number | null;
+  original_unit_price: number | null;
+  excluded: boolean;
+  exclusion_note: string;
+  updated_at: string;
+  updated_by_name: string | null;
+};
+
+export type InvoicePayment = {
+  id: string;
+  payment_number: string;
+  amount: number;
+  currency: PaymentCurrency;
+  rate_paid: number;
+  rate_invoice: number;
+  invoice_amount: number;
+  eur_amount: number;
+  rate_overridden: boolean;
+  rate_override_reason: string;
+  method: PaymentMethod;
+  reference: string;
+  note: string;
+  status: "recorded" | "voided";
+  received_at: string;
+  received_by_name: string;
+  voided_at: string | null;
+  void_reason: string;
+  voided_by_name: string | null;
+};
+
+export type InvoiceAttachment = { id: string; original_name: string; mime_type: string; size_bytes: number; note: string; created_at: string; uploaded_by_name: string; file_url: string };
+
+export type Invoice = {
+  id: string;
+  invoice_number: string;
+  visit_id: string;
+  visit_number: string;
+  visit_date: string;
+  patient_id: string;
+  patient_name: string;
+  patient_mrn: string;
+  patient_gender: string | null;
+  patient_birthdate: string | null;
+  patient_nationality: string | null;
+  clinic_name: string;
+  currency: "EUR" | "EGP";
+  status: "draft" | "issued" | "settled" | "void";
+  payment_status: InvoicePaymentStatus;
+  notes: string;
+  total: number;
+  paid: number;
+  outstanding: number;
+  written_off: number;
+  settlement_reason: string;
+  void_reason: string;
+  created_at: string;
+  created_by_name: string | null;
+  issued_at: string | null;
+  issued_by_name: string | null;
+  settled_at: string | null;
+  settled_by_name: string | null;
+  voided_at: string | null;
+  voided_by_name: string | null;
+  lines: InvoiceLine[];
+  payments: InvoicePayment[];
+  attachments: InvoiceAttachment[];
+};
+
+export type VisitBilling = {
+  invoice: Invoice | null;
+  voided_invoices: { invoice_number: string; void_reason: string; voided_at: string }[];
+  permissions: { create_invoice: boolean; edit_invoice: boolean; void_invoice: boolean; view_payments: boolean; record_payment: boolean; finance: boolean };
+  rates: ExchangeRate[];
+  currency: "EUR" | "EGP";
+};
+
+export type PatientDocumentType = "lab_result" | "imaging" | "clinical_photo" | "referral" | "consent" | "medical_records" | "insurance" | "identification" | "other";
+
+export type PatientDocument = {
+  id: string;
+  visit_id: string | null;
+  visit_number: string | null;
+  document_type: PatientDocumentType;
+  title: string;
+  original_name: string;
+  mime_type: string;
+  size_bytes: number;
+  document_date: string | null;
+  note: string;
+  source: "upload" | "scan" | "camera";
+  created_at: string;
+  updated_at: string;
+  uploaded_by_name: string;
+  updated_by_name: string | null;
+  /** Registration forms are listed here but managed from the visit page. */
+  registration: boolean;
+  file_url: string;
+};
+
+export type PatientDocuments = { items: PatientDocument[]; storage: { used_bytes: number; limit_bytes: number }; can_write: boolean; visit_id: string };
+
+/** Everything the Completed Visit window shows. */
+export type VisitRecord = {
+  visit: PatientVisit;
+  patient: { name: string; mrn: string; gender: string | null; birthdate: string | null; nationality: string | null } | null;
+  clinic: { name: string; phone: string; alt_phone: string; email: string; website: string; address: string; hotel_name: string; city: string | null; area: string | null } | null;
+  doctor: { id: string; name: string; specialty: string; syndicate_number: string; signature_url: string | null } | null;
+  timeline: { registered_at: string | null; completed_at: string | null; left_at: string | null; ended_at: string | null; outcome: VisitRecordOutcome };
+  encounter: ClinicalEncounter | null;
+  encounter_finished: boolean;
+  triage_vitals: { temperature_c: number | string | null; pulse: number | null; respiratory_rate: number | null; spo2: number | null; blood_pressure: string | null; completed_at: string | null } | null;
+  investigations: EncounterInvestigation[];
+  report: {
+    content: VisitReportContent | null;
+    version: number;
+    versions: { version: number; change_note: string; edited_by_name: string; created_at: string }[];
+    can_edit: boolean;
+  };
+  navigation: { index: number; total: number; visits: { visit_number: string; created_at: string; status: VisitCareStatus }[] };
 };
 
 export type Patient = {
@@ -133,6 +312,11 @@ export type PatientVisit = {
   professional_service_id?: string | null;
   professional_service_name?: string | null;
   professional_service_code?: string | null;
+  referral_note?: string;
+  referred_at?: string | null;
+  referred_hospital_id?: string | null;
+  referred_hospital_name?: string | null;
+  referred_hospital_phone?: string | null;
   clinic_id: string;
   clinic_name: string;
   hotel_name: string;
@@ -290,6 +474,9 @@ export type TriageQueueItem = {
 export type DoctorCase = {
   id: string;
   visit_number: string;
+  /** Clinic service picked as "Visit Type" on the visit form. */
+  professional_service_name?: string | null;
+  professional_service_code?: string | null;
   patient_id: string;
   status: VisitCareStatus;
   investigation_phase?: InvestigationPhase | null;
@@ -690,6 +877,7 @@ export type CloseEncounterPreview = {
 export type CloseEncounterRequest = {
   outcome: "complete" | "refer";
   referral_note?: string;
+  referred_hospital_id?: string | null;
   plan_resolutions: Array<{ position: number; action: CloseResolutionAction; reason?: string }>;
   monitoring_resolution?: { action: CloseResolutionAction; reason?: string } | null;
   investigation_resolutions: Array<{ id: string; action: CloseResolutionAction }>;
@@ -847,6 +1035,9 @@ export type VisitCareProfile = {
 };
 
 export type DoctorCaseDetail = DoctorCase & {
+  referral_note?: string;
+  referred_at?: string | null;
+  referred_hospital_name?: string | null;
   patient_gender: "male" | "female" | null;
   patient_nationality: string | null;
   patient_age_at_visit: number | null;
@@ -979,6 +1170,21 @@ export type DoctorMonitoringRecord = MonitoringObservation & {
   visit_status: VisitCareStatus;
 };
 
+/** A visit under active monitoring whose nurse has not saved a reading yet. */
+export type DoctorMonitoringVisit = {
+  visit_id: string;
+  patient_id: string;
+  patient_name: string;
+  patient_mrn: string;
+  hotel_room_no: string | null;
+  hotel_name: string | null;
+  monitoring_status: MonitoringStatus;
+  monitoring_started_at: string | null;
+  visit_status: VisitCareStatus;
+  chief_complaint: string | null;
+  case_priority: CasePriority | null;
+};
+
 export type DoctorCasePage = {
   items: DoctorCase[];
   total: number;
@@ -986,6 +1192,7 @@ export type DoctorCasePage = {
   page_size: number;
   summary?: DoctorCaseSummary;
   monitoring?: DoctorMonitoringRecord[];
+  monitoring_visits?: DoctorMonitoringVisit[];
   attention?: DoctorAttentionItem[];
 };
 
@@ -1094,8 +1301,14 @@ export type RegistrarDashboard = {
     patient_gender: string;
     patient_age: number | null;
     visit_type: VisitType;
+    service_name?: string | null;
+    service_code?: string | null;
     stage: RegistrarFlowStage | string;
     created_at: string;
+    /** When the visit entered its current stage. */
+    stage_since?: string | null;
+    hotel_room_no?: string | null;
+    hotel_name?: string | null;
     assigned_doctor_name: string | null;
   }[];
   completed: {
@@ -1104,10 +1317,31 @@ export type RegistrarDashboard = {
     patient_id: string;
     patient_name: string;
     patient_mrn: string;
+    patient_gender?: string;
+    patient_age?: number | null;
     visit_type: VisitType;
+    service_name?: string | null;
+    service_code?: string | null;
     registered_at: string;
     completed_at: string | null;
     outcome: RegistrarOutcome;
+    referred_hospital_name?: string | null;
+  }[];
+  /** Registrations in the same-length period just before the range. */
+  previous?: { from: string; to: string; registered: number };
+  /** Visits in the range whose status is Patient Left. */
+  left?: {
+    id: string;
+    visit_number: string;
+    patient_id: string;
+    patient_name: string;
+    patient_mrn: string;
+    patient_gender?: string;
+    patient_age?: number | null;
+    visit_type: VisitType;
+    registered_at: string;
+    left_at: string | null;
+    after_encounter: boolean;
   }[];
 };
 

@@ -28,7 +28,7 @@ import {
 } from "../api";
 import { procedureServiceCharges, type ProcedureDetails } from "@yaren/shared-kernel";
 import { useToast } from "../toast";
-import { field, messageOf, primary, secondary } from "./ui";
+import { StatCard, StatGrid, field, messageOf, primary, secondary } from "./ui";
 
 export function NurseSummaryTiles({
   summary,
@@ -37,22 +37,15 @@ export function NurseSummaryTiles({
   summary: NurseDashboardSummary;
   loading?: boolean;
 }) {
-  const tiles = [
-    { label: "Waiting for Triage", value: summary.waiting_for_triage, tone: "border-blue/20 bg-panel text-blue" },
-    { label: "Triage in Progress", value: summary.triage_in_progress, tone: "border-warning-line bg-warning-soft text-warning" },
-    { label: "Waiting for doctor", value: summary.to_doctor, tone: "border-success/20 bg-success-soft text-success" },
-    { label: "Under Nursing Care", value: summary.under_nursing_care, tone: "border-panel-strong bg-panel-strong text-blue-strong" },
-    { label: "Samples to Collect", value: summary.samples_to_collect, tone: "border-warning-line bg-warning-soft text-warning" },
-  ];
+  const busy = Boolean(loading);
   return (
-    <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-5">
-      {tiles.map((tile) => (
-        <article key={tile.label} className={`rounded-2xl border px-3 py-3 shadow-card sm:px-4 sm:py-4 ${tile.tone} ${tile.label === "Samples to Collect" ? "col-span-2 lg:col-span-1" : ""}`}>
-          <p className="text-[10px] font-semibold uppercase tracking-wide opacity-80 sm:text-xs">{tile.label}</p>
-          <p className="mt-1.5 text-2xl font-bold tabular-nums sm:mt-2 sm:text-3xl">{loading ? "—" : tile.value}</p>
-        </article>
-      ))}
-    </div>
+    <StatGrid>
+      <StatCard value={summary.waiting_for_triage} title="Waiting for Triage" subtitle="(Registered, not yet triaged)" icon="people" tone="blue" loading={busy} alert={summary.waiting_for_triage > 0} />
+      <StatCard value={summary.triage_in_progress} title="Triage in Progress" subtitle="(Being assessed now)" icon="triage" tone="amber" loading={busy} />
+      <StatCard value={summary.to_doctor} title="Waiting for Doctor" subtitle="(Triaged, sent to a doctor)" icon="doctor" tone="green" loading={busy} />
+      <StatCard value={summary.under_nursing_care} title="Under Nursing Care" subtitle="(Management plans in hand)" icon="care" tone="navy" loading={busy} />
+      <StatCard value={summary.samples_to_collect} title="Samples to Collect" subtitle="(Ordered, not yet collected)" icon="sample" tone="violet" loading={busy} />
+    </StatGrid>
   );
 }
 
@@ -157,8 +150,10 @@ export function NursingTasksPanel({
                   </ul>
                 ) : null}
                 <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-strong">
-                  <span>Latest order {group.latestOrderTime ? formatClock(group.latestOrderTime) : "—"}</span>
-                  <span className="font-mono tabular-nums text-ink">{clockLabel(elapsed)}</span>
+                  <span>Ordered {group.latestOrderTime ? formatClock(group.latestOrderTime) : "—"}</span>
+                  <span>
+                    Waiting <span className="font-mono font-semibold tabular-nums text-ink">{clockLabel(elapsed)}</span>
+                  </span>
                 </div>
                 <button
                   type="button"
@@ -220,6 +215,7 @@ function groupNursingCareByVisit(items: NursingCareItem[]) {
 export function SampleCollectionCard({
   items,
   loading,
+  now,
   busyId,
   onViewTests,
   onCollect,
@@ -227,62 +223,104 @@ export function SampleCollectionCard({
 }: {
   items: SampleCollectionItem[];
   loading?: boolean;
+  now: number;
   busyId: string | null;
   onViewTests: (item: SampleCollectionItem) => void;
   onCollect: (item: SampleCollectionItem) => void;
   onSend: (item: SampleCollectionItem) => void;
 }) {
+  const toCollect = items.reduce((sum, item) => sum + item.collectable_count, 0);
+  const toSend = items.reduce((sum, item) => sum + item.sendable_count, 0);
   return (
     <section className="rounded-2xl border border-line bg-surface p-3 shadow-card sm:p-4">
       <div className="mb-3 flex items-center gap-2">
         <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-warning-soft text-warning"><SampleIcon /></span>
         <div className="min-w-0">
           <h2 className="text-sm font-semibold text-ink">Sample Collection</h2>
-          <p className="text-xs text-muted">{loading ? "Loading" : `${items.length} patient${items.length === 1 ? "" : "s"}`}</p>
+          <p className="text-xs text-muted">
+            {loading
+              ? "Loading"
+              : [
+                  `${items.length} patient${items.length === 1 ? "" : "s"}`,
+                  toCollect > 0 ? `${toCollect} to collect` : null,
+                  toSend > 0 ? `${toSend} ready for lab` : null,
+                ].filter(Boolean).join(" · ")}
+          </p>
         </div>
       </div>
       {items.length === 0 ? (
         <p className="px-2 py-8 text-center text-sm text-muted">{loading ? "Loading samples…" : "No samples waiting."}</p>
       ) : (
         <div className="space-y-2">
-          {items.map((item) => (
-            <article key={item.visit_id} className="rounded-xl border border-line-soft bg-surface-2/40 p-3">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="font-semibold text-ink">{item.patient_name}</p>
-                  <p className="text-xs text-muted">{item.patient_mrn} · Room {item.hotel_room_no || "—"}</p>
+          {items.map((item) => {
+            const busy = busyId?.startsWith(`${item.visit_id}:`) ?? false;
+            const waited = item.ordered_at ? Math.max(0, now - new Date(item.ordered_at).getTime()) : null;
+            const labUrgent = item.highest_priority === "emergency" || item.highest_priority === "urgent";
+            const collectFirst = item.collectable_count > 0;
+            return (
+              <article
+                key={item.visit_id}
+                className={`rounded-xl border p-3 ${item.highest_priority === "emergency" ? "border-danger-line bg-danger-soft/30" : "border-line-soft bg-surface-2/40"}`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold text-ink">{item.patient_name}</p>
+                    <p className="truncate text-xs text-muted">
+                      {item.patient_mrn}
+                      {item.hotel_room_no ? ` · Room ${item.hotel_room_no}` : ""}
+                    </p>
+                  </div>
+                  <PriorityChip priority={item.case_priority} />
                 </div>
-                <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${casePriorityClass(item.case_priority)}`}>
-                  {casePriorityLabel(item.case_priority)}
-                </span>
-              </div>
-              <div className="mt-3 grid gap-2">
-                <button type="button" className={`${secondary} h-9 w-full px-3 text-xs`} onClick={() => onViewTests(item)}>
-                  View tests ordered
-                </button>
-                {item.collectable_count > 0 ? (
-                  <button
-                    type="button"
-                    className={`${secondary} h-9 w-full px-3 text-xs`}
-                    disabled={busyId === `${item.visit_id}:collect` || busyId === `${item.visit_id}:send`}
-                    onClick={() => onCollect(item)}
-                  >
-                    {busyId === `${item.visit_id}:collect` ? "Collecting…" : "Mark as Collected"}
-                  </button>
+                <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                  {item.collectable_count > 0 ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-warning-soft px-2.5 py-1 text-xs font-semibold text-warning">
+                      <span className="h-1.5 w-1.5 rounded-full bg-warning" aria-hidden="true" />
+                      {item.collectable_count} to collect
+                    </span>
+                  ) : null}
+                  {item.sendable_count > 0 ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-panel px-2.5 py-1 text-xs font-semibold text-blue">
+                      <span className="h-1.5 w-1.5 rounded-full bg-blue" aria-hidden="true" />
+                      {item.sendable_count} ready for lab
+                    </span>
+                  ) : null}
+                  {labUrgent ? (
+                    <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${investigationPriorityClass(item.highest_priority)}`}>
+                      {investigationPriorityLabel(item.highest_priority)} lab
+                    </span>
+                  ) : null}
+                </div>
+                {waited != null ? (
+                  <p className="mt-2 text-xs text-muted-strong">
+                    Ordered {formatClock(item.ordered_at!)} · Waiting{" "}
+                    <span className="font-mono font-semibold tabular-nums text-ink">{clockLabel(waited)}</span>
+                  </p>
                 ) : null}
-                {item.sendable_count > 0 ? (
-                  <button
-                    type="button"
-                    className={`${primary} h-9 w-full px-3 text-xs`}
-                    disabled={busyId === `${item.visit_id}:collect` || busyId === `${item.visit_id}:send`}
-                    onClick={() => onSend(item)}
-                  >
-                    {busyId === `${item.visit_id}:send` ? "Sending…" : "Send to Lab"}
+                <div className="mt-3 flex gap-2">
+                  <button type="button" className={`${secondary} h-9 flex-1 px-3 text-xs`} onClick={() => onViewTests(item)}>
+                    View tests
                   </button>
-                ) : null}
-              </div>
-            </article>
-          ))}
+                  {collectFirst || item.sendable_count > 0 ? (
+                    <button
+                      type="button"
+                      className={`${primary} h-9 flex-1 px-3 text-xs`}
+                      disabled={busy}
+                      onClick={() => (collectFirst ? onCollect(item) : onSend(item))}
+                    >
+                      {busyId === `${item.visit_id}:collect`
+                        ? "Collecting…"
+                        : busyId === `${item.visit_id}:send`
+                          ? "Sending…"
+                          : collectFirst
+                            ? `Collect all (${item.collectable_count})`
+                            : `Send all to lab (${item.sendable_count})`}
+                    </button>
+                  ) : null}
+                </div>
+              </article>
+            );
+          })}
         </div>
       )}
     </section>
@@ -602,19 +640,13 @@ function MonitoringPlanDetailCard({
   plan: ManagementPlanRecord;
   catalog: CatalogMedication[];
 }) {
-  const medicationOrders = plan.medication_orders;
-  const standaloneProcedures = plan.procedure_orders.filter((order) => !order.linked_medication_order_id && order.billing_scope !== "plan");
-  const planScopedServices = plan.procedure_orders.filter((order) => order.billing_scope === "plan");
-  const adviceCount = plan.patient_advices.length + (plan.management_plan.trim() ? 1 : 0);
   const cancelled = plan.status === "cancelled";
-
   return (
-    <section className={`space-y-3 rounded-2xl border px-4 py-4 ${cancelled ? "border-line bg-surface-3/40 opacity-90" : "border-line bg-surface-2/50"}`}>
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <p className="text-[11px] font-bold uppercase tracking-wide text-muted-strong">Management plan</p>
-          <h4 className="mt-0.5 text-base font-bold text-ink">Plan {plan.position}</h4>
-          {plan.created_at ? <p className="mt-1 text-xs text-muted">Ordered {formatWhen(plan.created_at)}</p> : null}
+    <section className={`rounded-2xl border ${cancelled ? "border-line bg-surface-3/40" : "border-line bg-surface"}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-soft px-4 py-3">
+        <div className="min-w-0">
+          <h4 className="text-base font-bold text-ink">Plan {plan.position}</h4>
+          {plan.created_at ? <p className="text-xs text-muted">Ordered {formatWhen(plan.created_at)}</p> : null}
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${nursingPlanStatusClass(plan.status)}`}>
@@ -623,40 +655,45 @@ function MonitoringPlanDetailCard({
           {plan.assessment_status ? <PlanAssessmentStatus status={plan.assessment_status} /> : null}
         </div>
       </div>
+      <div className="px-4 py-4">
+        <PlanOrders plan={plan} catalog={catalog} />
+      </div>
+    </section>
+  );
+}
 
-      <dl className="grid grid-cols-3 gap-2">
-        <PlanStat label="Medications" value={medicationOrders.length} />
-        <PlanStat label="Procedures" value={standaloneProcedures.length} />
-        <PlanStat label="Advice" value={adviceCount} />
-      </dl>
+/** Orders of one management plan, laid out for the nurse who carries them out. */
+function PlanOrders({ plan, catalog }: { plan: ManagementPlanRecord; catalog: CatalogMedication[] }) {
+  const medicationOrders = plan.medication_orders;
+  const standaloneProcedures = plan.procedure_orders.filter((order) => !order.linked_medication_order_id && order.billing_scope !== "plan");
+  const planScopedServices = plan.procedure_orders.filter((order) => order.billing_scope === "plan");
+  const notes = plan.management_plan.trim();
+  const hasAdvice = plan.patient_advices.length > 0 || Boolean(notes);
+  const clinical = plan.clinical_assessment.trim();
+  const empty = medicationOrders.length === 0 && standaloneProcedures.length === 0 && !hasAdvice && !clinical;
 
-      {cancelled ? (
-        <div className="rounded-xl border border-line bg-surface-3 px-3 py-2 text-sm text-muted-strong">
-          <p>This management plan was cancelled. Details below are view only.</p>
-          {plan.cancellation_reason?.trim() ? (
-            <p className="mt-2 whitespace-pre-wrap text-ink">
-              <span className="font-semibold text-muted-strong">Reason: </span>
-              {plan.cancellation_reason}
-            </p>
-          ) : null}
+  return (
+    <div className="space-y-5">
+      {plan.status === "cancelled" ? (
+        <div className="flex gap-3 rounded-xl border border-line bg-surface-3 px-3 py-2.5 text-sm text-muted-strong">
+          <span className="mt-0.5 text-base leading-none" aria-hidden="true">⦸</span>
+          <div className="min-w-0">
+            <p className="font-semibold text-ink">Cancelled by the doctor · view only</p>
+            {plan.cancellation_reason?.trim() ? <p className="mt-1 whitespace-pre-wrap">{plan.cancellation_reason}</p> : null}
+          </div>
         </div>
       ) : null}
 
-      {plan.clinical_assessment.trim() ? (
-        <div className="rounded-xl border border-line bg-surface px-3 py-3">
-          <p className="text-[11px] font-bold uppercase tracking-wide text-muted-strong">Clinical assessment</p>
-          <p className="mt-1.5 whitespace-pre-wrap text-sm leading-6 text-ink">{plan.clinical_assessment}</p>
-        </div>
+      {clinical ? (
+        <section>
+          <PlanSectionHeading title="Doctor's assessment" />
+          <p className="whitespace-pre-wrap rounded-xl border border-line bg-surface-2 px-3 py-2.5 text-sm leading-6 text-ink">{clinical}</p>
+        </section>
       ) : null}
 
-      <div>
-        <div className="mb-2 flex items-baseline justify-between gap-2">
-          <h5 className="text-sm font-bold text-ink">Medication orders</h5>
-          <span className="text-xs font-semibold text-muted-strong">{medicationOrders.length}</span>
-        </div>
-        {medicationOrders.length === 0 ? (
-          <p className="rounded-2xl border border-dashed border-line px-4 py-5 text-center text-sm text-muted">No medications ordered.</p>
-        ) : (
+      {medicationOrders.length > 0 ? (
+        <section>
+          <PlanSectionHeading title="Medication orders" count={medicationOrders.length} dot="bg-warning" />
           <ol className="space-y-3">
             {medicationOrders.map((order, index) => (
               <NurseMedicationCard
@@ -669,50 +706,88 @@ function MonitoringPlanDetailCard({
               />
             ))}
           </ol>
-        )}
-      </div>
+        </section>
+      ) : null}
 
-      <div>
-        <div className="mb-2 flex items-baseline justify-between gap-2">
-          <h5 className="text-sm font-bold text-ink">Procedures & interventions</h5>
-          <span className="text-xs font-semibold text-muted-strong">{standaloneProcedures.length}</span>
-        </div>
-        {standaloneProcedures.length === 0 ? (
-          <p className="rounded-2xl border border-dashed border-line px-4 py-5 text-center text-sm text-muted">No standalone procedures ordered.</p>
-        ) : (
+      {standaloneProcedures.length > 0 ? (
+        <section>
+          <PlanSectionHeading title="Procedures & interventions" count={standaloneProcedures.length} dot="bg-success" />
           <ol className="space-y-3">
             {standaloneProcedures.map((order, index) => (
               <NurseProcedureCard key={order.id} index={index} order={order} />
             ))}
           </ol>
-        )}
-      </div>
+        </section>
+      ) : null}
 
-      {(plan.patient_advices.length > 0 || plan.management_plan.trim()) ? (
-        <div className="rounded-2xl border border-panel-strong bg-panel-strong/40 px-4 py-3">
-          <h5 className="text-sm font-bold text-blue-strong">Advice & nursing plan notes</h5>
-          <div className="mt-3 space-y-3">
+      {hasAdvice ? (
+        <section>
+          <PlanSectionHeading title="Advice & nursing notes" dot="bg-blue" />
+          <div className="space-y-2 rounded-xl border border-panel-strong bg-panel/60 px-3 py-2.5">
             {plan.patient_advices.length > 0 ? (
-              <ul className="space-y-2">
-                {plan.patient_advices.map((advice) => (
-                  <li key={advice.id} className="rounded-xl border border-panel-strong/50 bg-surface px-3 py-2.5 text-sm leading-6 text-ink">
-                    {advice.text}
-                  </li>
-                ))}
+              <ul className="list-disc space-y-1 pl-5 text-sm leading-6 text-ink">
+                {plan.patient_advices.map((advice) => <li key={advice.id}>{advice.text}</li>)}
               </ul>
             ) : null}
-            {plan.management_plan.trim() ? (
-              <div className="rounded-xl border border-panel-strong/50 bg-surface px-3 py-2.5">
-                <p className="text-[11px] font-bold uppercase tracking-wide text-muted-strong">Management plan notes</p>
-                <p className="mt-1.5 whitespace-pre-wrap text-sm leading-6 text-ink">{plan.management_plan}</p>
-              </div>
-            ) : null}
+            {notes ? <p className="whitespace-pre-wrap text-sm leading-6 text-ink">{notes}</p> : null}
           </div>
-        </div>
+        </section>
       ) : null}
-    </section>
+
+      {empty ? (
+        <p className="rounded-2xl border border-dashed border-line px-4 py-6 text-center text-sm text-muted">No orders in this plan.</p>
+      ) : null}
+    </div>
   );
 }
+
+function PlanSectionHeading({ title, count, dot }: { title: string; count?: number; dot?: string }) {
+  return (
+    <div className="mb-2 flex items-center gap-2">
+      {dot ? <span className={`h-2 w-2 shrink-0 rounded-full ${dot}`} aria-hidden="true" /> : null}
+      <h3 className="text-xs font-bold uppercase tracking-wide text-muted-strong">{title}</h3>
+      {count != null ? (
+        <span className="min-w-5 rounded-full bg-surface-3 px-1.5 py-0.5 text-center text-[11px] font-bold tabular-nums text-ink">{count}</span>
+      ) : null}
+    </div>
+  );
+}
+
+function PlanFact({ label, value, wide }: { label: string; value: string | null; wide?: boolean }) {
+  return (
+    <div className={`min-w-0 ${wide ? "col-span-2" : ""}`}>
+      <dt className="text-[11px] font-semibold text-muted">{label}</dt>
+      <dd className={`mt-0.5 text-sm font-semibold ${value ? "text-ink" : "text-muted"}`}>{value || "—"}</dd>
+    </div>
+  );
+}
+
+function NursingTaskList({ items }: { items: ProcedureOrder[] }) {
+  if (items.length === 0) return null;
+  return (
+    <div>
+      <p className="mb-1.5 text-[11px] font-semibold text-muted">Nursing tasks with this order</p>
+      <ul className="space-y-1.5">
+        {items.map((item) => (
+          <li key={item.id} className="rounded-lg border border-line-soft bg-surface-2 px-3 py-2" title={item.code || undefined}>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <svg viewBox="0 0 20 20" className="h-4 w-4 shrink-0 text-success" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="10" cy="10" r="7" />
+                <path d="M7 10.2l2 2 4-4.4" />
+              </svg>
+              <span className="text-sm font-semibold text-ink">{item.name}</span>
+              {item.quantity > 0 && item.quantity !== 1 ? <span className="rounded-md bg-surface px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-muted-strong">× {item.quantity}</span> : null}
+              {item.billing_scope === "plan" ? <span className="rounded-md bg-panel px-1.5 py-0.5 text-[11px] font-semibold text-blue">Once for this plan</span> : null}
+            </div>
+            {item.notes.trim() ? <p className="mt-1 whitespace-pre-wrap pl-6 text-sm text-ink">{item.notes}</p> : null}
+            <div className="pl-6"><ProcedureDetailBlocks details={item.details} /></div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 
 export function ImplementedPlanCard({ plan }: { plan: ManagementPlanRecord }) {
   const procedures = plan.procedure_orders.filter((item) => !item.linked_medication_order_id);
@@ -1018,7 +1093,7 @@ export function TestsOrderedModal({
               disabled={collectBusy || sendBusy || oneBusy}
               onClick={() => onCollect(item)}
             >
-              {collectBusy ? "Collecting…" : "Mark all as Collected"}
+              {collectBusy ? "Collecting…" : `Collect all (${item.collectable_count})`}
             </button>
           ) : null}
           {item.sendable_count > 0 ? (
@@ -1028,93 +1103,126 @@ export function TestsOrderedModal({
               disabled={collectBusy || sendBusy || oneBusy}
               onClick={() => onSend(item)}
             >
-              {sendBusy ? "Sending…" : "Send all to Lab"}
+              {sendBusy ? "Sending…" : `Send all to lab (${item.sendable_count})`}
             </button>
           ) : null}
         </>
       }
     >
-      <PatientHero
-        name={item.patient_name}
-        mrn={item.patient_mrn}
-        age={item.patient_age_at_visit}
-        gender={item.patient_gender}
-        nationality={item.patient_nationality}
-        room={item.hotel_room_no}
-        clinicName={item.clinic_name}
-        casePriority={item.case_priority}
-      />
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-surface-2 px-4 py-3">
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-panel text-sm font-bold text-blue">{initials(item.patient_name)}</span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-base font-bold text-ink">{item.patient_name}</p>
+          <p className="text-xs text-muted-strong">
+            {[
+              item.patient_mrn,
+              item.patient_age_at_visit != null ? `${item.patient_age_at_visit} y` : null,
+              item.patient_gender === "male" ? "Male" : item.patient_gender === "female" ? "Female" : item.patient_gender,
+              item.patient_nationality,
+            ].filter(Boolean).join(" · ")}
+          </p>
+          <p className="truncate text-xs text-muted">
+            {[item.hotel_room_no ? `Room ${item.hotel_room_no}` : null, item.hotel_name || null, item.clinic_name || null].filter(Boolean).join(" · ")}
+          </p>
+        </div>
+        <div className="basis-full sm:basis-auto">
+          <PatientPriorityBanner priority={item.case_priority} compact />
+        </div>
+      </div>
       {error ? <p className="mt-4 text-sm text-danger">{error}</p> : null}
-      <div className="mt-4 -mx-1 overflow-x-auto rounded-xl border border-line sm:mx-0">
-        <table className="min-w-[42rem] w-full text-left text-sm">
-          <thead>
-            <tr className="bg-panel text-[11px] font-semibold uppercase tracking-wide text-blue">
-              <th className="px-3 py-2.5">#</th>
-              <th className="px-3 py-2.5">Test Name</th>
-              <th className="px-3 py-2.5">Priority</th>
-              <th className="px-3 py-2.5">Status</th>
-              <th className="px-3 py-2.5">Ordered Time</th>
-              <th className="px-3 py-2.5">Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            {loading ? (
-              <tr><td colSpan={6} className="px-3 py-6 text-center text-muted">Loading tests…</td></tr>
-            ) : items.length === 0 ? (
-              <tr><td colSpan={6} className="px-3 py-6 text-center text-muted">No investigations ordered.</td></tr>
-            ) : items.map((row, index) => {
+      <div className="mt-4">
+        <PlanSectionHeading title="Tests" count={loading ? undefined : items.length} dot="bg-warning" />
+        {loading ? (
+          <p className="rounded-xl border border-line px-3 py-6 text-center text-sm text-muted">Loading tests…</p>
+        ) : items.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-line px-3 py-6 text-center text-sm text-muted">No investigations ordered.</p>
+        ) : (
+          <ol className="divide-y divide-line-soft overflow-hidden rounded-xl border border-line">
+            {items.map((row, index) => {
               const canCollect = Boolean(row.requires_collection) && row.status === "ordered";
               const canSend = row.requires_collection ? row.status === "collected" : row.status === "ordered";
               const collectRowBusy = busyId === `${item.visit_id}:collect:${row.id}`;
               const sendRowBusy = busyId === `${item.visit_id}:send:${row.id}`;
+              const disabled = collectBusy || sendBusy || oneBusy;
               return (
-                <tr key={row.id} className="border-t border-line-soft">
-                  <td className="px-3 py-3 tabular-nums text-muted">{index + 1}</td>
-                  <td className="px-3 py-3 font-semibold text-blue">{row.name}</td>
-                  <td className="px-3 py-3">
-                    <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${investigationPriorityClass(row.priority)}`}>
-                      {investigationPriorityLabel(row.priority)}
-                    </span>
-                  </td>
-                  <td className="px-3 py-3">
-                    <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${investigationStatusClass(row.status)}`}>
-                      {investigationStatusLabel(row.status)}
-                    </span>
-                  </td>
-                  <td className="px-3 py-3 text-muted">{row.ordered_at ? formatWhen(row.ordered_at) : "—"}</td>
-                  <td className="px-3 py-3">
-                    {canCollect || canSend ? (
-                      <div className="flex flex-wrap gap-1.5">
-                        {canCollect ? (
-                          <button
-                            type="button"
-                            className={`${secondary} h-8 px-2.5 py-0 text-xs`}
-                            disabled={collectBusy || sendBusy || oneBusy}
-                            onClick={() => void collectOne(row)}
-                          >
-                            {collectRowBusy ? "Collecting…" : "Mark as collected"}
-                          </button>
-                        ) : null}
-                        {canSend ? (
-                          <button
-                            type="button"
-                            className={`${primary} h-8 px-2.5 py-0 text-xs`}
-                            disabled={collectBusy || sendBusy || oneBusy}
-                            onClick={() => void sendOne(row)}
-                          >
-                            {sendRowBusy ? "Sending…" : "Send to Lab"}
-                          </button>
-                        ) : null}
-                      </div>
-                    ) : <span className="text-xs text-muted">—</span>}
-                  </td>
-                </tr>
+                <li key={row.id} className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-3 sm:px-4 ${row.status === "cancelled" ? "bg-surface-3/40" : ""}`}>
+                  <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-surface-3 text-[11px] font-bold tabular-nums text-muted-strong">{index + 1}</span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="text-sm font-bold text-ink">{row.name}</span>
+                      {row.code ? <span className="font-mono text-[11px] text-muted">{row.code}</span> : null}
+                      <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${investigationPriorityClass(row.priority)}`}>
+                        {investigationPriorityLabel(row.priority)}
+                      </span>
+                    </div>
+                    <SampleProgress row={row} />
+                  </div>
+                  <div className="flex w-full justify-end gap-1.5 sm:w-auto">
+                    {canCollect ? (
+                      <button
+                        type="button"
+                        className={`${secondary} h-9 w-full px-3 py-0 text-xs sm:w-auto`}
+                        disabled={disabled}
+                        onClick={() => void collectOne(row)}
+                      >
+                        {collectRowBusy ? "Collecting…" : "Mark collected"}
+                      </button>
+                    ) : null}
+                    {canSend ? (
+                      <button
+                        type="button"
+                        className={`${primary} h-9 w-full px-3 py-0 text-xs sm:w-auto`}
+                        disabled={disabled}
+                        onClick={() => void sendOne(row)}
+                      >
+                        {sendRowBusy ? "Sending…" : "Send to lab"}
+                      </button>
+                    ) : null}
+                    {!canCollect && !canSend ? (
+                      <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${investigationStatusClass(row.status)}`}>
+                        {investigationStatusLabel(row.status)}
+                      </span>
+                    ) : null}
+                  </div>
+                </li>
               );
             })}
-          </tbody>
-        </table>
+          </ol>
+        )}
       </div>
     </ModalShell>
+  );
+}
+
+/** Ordered → Collected → Sent to lab, with who did each step and when. */
+function SampleProgress({ row }: { row: EncounterInvestigation }) {
+  if (row.status === "cancelled") {
+    return <p className="mt-1 text-xs text-muted-strong">Cancelled{row.cancellation_reason?.trim() ? ` · ${row.cancellation_reason}` : ""}</p>;
+  }
+  const rank: Record<string, number> = { ordered: 0, collected: 1, sent: 2, result_uploaded: 3, completed: 4 };
+  const reached = rank[row.status ?? "ordered"] ?? 0;
+  const steps = [
+    { label: "Ordered", at: row.ordered_at, by: row.ordered_by_name, done: true },
+    ...(row.requires_collection
+      ? [{ label: "Collected", at: row.collected_at, by: row.collected_by_name, done: reached >= 1 }]
+      : []),
+    { label: "Sent to lab", at: row.sent_at, by: row.sent_by_name, done: reached >= 2 },
+  ];
+  return (
+    <ol className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs">
+      {steps.map((step, index) => (
+        <li key={step.label} className="inline-flex items-center gap-1.5">
+          {index > 0 ? <span className={`h-px w-3 ${step.done ? "bg-success" : "bg-line-strong"}`} aria-hidden="true" /> : null}
+          <span className={`h-2 w-2 shrink-0 rounded-full ${step.done ? "bg-success" : "border border-line-strong bg-surface"}`} aria-hidden="true" />
+          <span className={step.done ? "font-semibold text-ink" : "text-muted"}>{step.label}</span>
+          {step.done && step.at ? (
+            <span className="text-muted">
+              {formatClock(step.at)}{step.by ? ` · ${step.by}` : ""}
+            </span>
+          ) : null}
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -1214,21 +1322,16 @@ export function ManagementPlanModal({
   const activePosition = selectedPlan?.position ?? selectedPosition;
   const viewOnly = selectedPlan?.status === "cancelled" || selectedPlan?.status === "completed";
   const casePriority = detail?.visit.case_priority ?? null;
-  const planStarted = selectedPlan?.status === "in_progress";
   const onMonitoring = detail?.visit.monitoring_status === "in_progress";
-  const showMonitoringMessage = planStarted && onMonitoring;
   const medicationOrders = selectedPlan?.medication_orders ?? [];
   const standaloneProcedures = selectedPlan?.procedure_orders.filter((order) => !order.linked_medication_order_id && order.billing_scope !== "plan") ?? [];
   const planScopedServices = selectedPlan?.procedure_orders.filter((order) => order.billing_scope === "plan") ?? [];
   const medicationCount = medicationOrders.length;
   const procedureCount = standaloneProcedures.length;
-  const adviceCount = selectedPlan
-    ? selectedPlan.patient_advices.length + (selectedPlan.management_plan.trim() ? 1 : 0)
-    : 0;
 
   return (
     <ModalShell
-      title={visiblePlans.length > 1 ? "Management plans" : `Management plan ${activePosition}`}
+      title={visiblePlans.length > 1 ? "Management Plans" : "Management Plan"}
       onClose={onClose}
       wide
       footer={detail ? (
@@ -1273,188 +1376,91 @@ export function ManagementPlanModal({
       {error ? <p className="text-sm text-danger">{error}</p> : null}
       {detail ? (
         <div className="space-y-4">
-          <PatientHero
-            name={detail.visit.patient_name}
-            mrn={detail.visit.patient_mrn}
-            age={detail.visit.patient_age_at_visit}
-            gender={detail.visit.patient_gender}
-            nationality={detail.visit.patient_nationality}
-            room={[
-              detail.visit.hotel_room_no ? `Room ${detail.visit.hotel_room_no}` : null,
-              detail.visit.hotel_name || null,
-              detail.visit.clinic_name || null,
-            ].filter(Boolean).join(" · ") || null}
-            clinicName={detail.visit.clinic_name}
-            visitType={visitTypeLabel(detail.visit.visit_type)}
-          />
-
-          <PatientPriorityBanner priority={casePriority} />
+          <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-surface-2 px-4 py-3">
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-panel text-sm font-bold text-blue">{initials(detail.visit.patient_name)}</span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-base font-bold text-ink">{detail.visit.patient_name}</p>
+              <p className="text-xs text-muted-strong">
+                {[
+                  detail.visit.patient_mrn,
+                  detail.visit.patient_age_at_visit != null ? `${detail.visit.patient_age_at_visit} y` : null,
+                  detail.visit.patient_gender === "male" ? "Male" : detail.visit.patient_gender === "female" ? "Female" : detail.visit.patient_gender,
+                  detail.visit.patient_nationality,
+                ].filter(Boolean).join(" · ")}
+              </p>
+              <p className="truncate text-xs text-muted">
+                {[
+                  visitTypeLabel(detail.visit.visit_type),
+                  detail.visit.hotel_room_no ? `Room ${detail.visit.hotel_room_no}` : null,
+                  detail.visit.hotel_name || null,
+                ].filter(Boolean).join(" · ")}
+              </p>
+            </div>
+            <div className="basis-full sm:basis-auto">
+              <PatientPriorityBanner priority={casePriority} compact />
+            </div>
+          </div>
 
           {visiblePlans.length > 1 ? (
-            <div className="flex flex-wrap gap-2">
-              {visiblePlans.map((plan) => {
-                const active = plan.position === activePosition;
-                return (
-                  <button
-                    key={plan.position}
-                    type="button"
-                    className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-semibold ${
-                      active
-                        ? plan.status === "cancelled"
-                          ? "border-muted-strong bg-surface-3 text-ink"
-                          : "border-blue bg-blue text-white"
-                        : plan.status === "cancelled"
-                          ? "border-line bg-surface-3/60 text-muted-strong hover:bg-surface-3"
-                          : "border-line bg-surface text-ink hover:bg-surface-2"
-                    }`}
-                    onClick={() => setSelectedPosition(plan.position)}
-                  >
-                    Plan {plan.position}
-                    <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-bold ${active && plan.status !== "cancelled" ? "bg-white/20 text-white" : nursingPlanStatusClass(plan.status)}`}>
-                      {nursingPlanStatusLabel(plan.status)}
-                    </span>
-                  </button>
-                );
-              })}
+            <div className="-mx-4 overflow-x-auto border-b border-line px-4 sm:-mx-6 sm:px-6" role="tablist" aria-label="Management plans">
+              <div className="flex min-w-max gap-1">
+                {visiblePlans.map((plan) => {
+                  const active = plan.position === activePosition;
+                  return (
+                    <button
+                      key={plan.position}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      className={`inline-flex items-center gap-2 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-semibold ${active ? "border-blue text-blue" : "border-transparent text-muted-strong hover:text-ink"}`}
+                      onClick={() => setSelectedPosition(plan.position)}
+                    >
+                      Plan {plan.position}
+                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${nursingPlanStatusClass(plan.status)}`}>
+                        {nursingPlanStatusLabel(plan.status)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           ) : null}
 
-          {selectedPlan?.status === "cancelled" ? (
-            <div className="rounded-xl border border-line bg-surface-3 px-3 py-2 text-sm text-muted-strong">
-              <p>This management plan was cancelled. You can review the orders below, but it cannot be started.</p>
-              {selectedPlan.cancellation_reason?.trim() ? (
-                <p className="mt-2 whitespace-pre-wrap text-ink">
-                  <span className="font-semibold text-muted-strong">Reason: </span>
-                  {selectedPlan.cancellation_reason}
-                </p>
-              ) : null}
+          {selectedPlan ? (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${nursingPlanStatusClass(selectedPlan.status)}`}>
+                {nursingPlanStatusLabel(selectedPlan.status)}
+              </span>
+              {selectedPlan.status === "in_progress" && onMonitoring ? <OnMonitoringChip /> : null}
+              {selectedPlan.assessment_status ? <PlanAssessmentStatus status={selectedPlan.assessment_status} /> : null}
+              {selectedPlan.created_at ? <span className="text-xs text-muted">Ordered {formatWhen(selectedPlan.created_at)}</span> : null}
+              <span className="text-xs text-muted">
+                {[
+                  medicationCount > 0 ? `${medicationCount} medication${medicationCount === 1 ? "" : "s"}` : null,
+                  procedureCount > 0 ? `${procedureCount} procedure${procedureCount === 1 ? "" : "s"}` : null,
+                ].filter(Boolean).join(" · ")}
+              </span>
             </div>
           ) : null}
 
-          <section className={`rounded-2xl border px-4 py-3 ${selectedPlan?.status === "cancelled" ? "border-line bg-surface-3/50" : "border-line bg-surface-2"}`}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <p className="text-[11px] font-bold uppercase tracking-wide text-muted-strong">This plan</p>
-                <h3 className="mt-0.5 text-base font-bold text-ink">Management plan {activePosition}</h3>
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {selectedPlan ? (
-                  <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${nursingPlanStatusClass(selectedPlan.status)}`}>
-                    {nursingPlanStatusLabel(selectedPlan.status)}
-                  </span>
-                ) : null}
-                <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${monitoringStatusClass(detail.visit.monitoring_status)}`}>
-                  Monitoring: {monitoringStatusLabel(detail.visit.monitoring_status)}
-                </span>
-                {showMonitoringMessage ? <OnMonitoringChip /> : null}
-                {selectedPlan?.assessment_status ? <PlanAssessmentStatus status={selectedPlan.assessment_status} /> : null}
-              </div>
-            </div>
-            <dl className="mt-3 grid grid-cols-3 gap-2">
-              <PlanStat label="Medications" value={medicationCount} />
-              <PlanStat label="Procedures" value={procedureCount} />
-              <PlanStat label="Advice" value={adviceCount} />
-            </dl>
-            {selectedPlan?.created_at ? (
-              <p className="mt-2 text-xs text-muted">Ordered {formatWhen(selectedPlan.created_at)}</p>
-            ) : null}
-          </section>
-
-          <section className="rounded-2xl border border-panel-strong bg-panel px-4 py-3">
-            <h3 className="text-sm font-bold text-blue">Diagnosis</h3>
-            {detail.plan.provisional_diagnoses.length === 0 ? (
-              <p className="mt-2 text-sm text-muted">No diagnoses recorded.</p>
-            ) : (
-              <ul className="mt-2 space-y-2">
+          {detail.plan.provisional_diagnoses.length > 0 ? (
+            <section>
+              <PlanSectionHeading title="Diagnosis" />
+              <ul className="divide-y divide-line-soft rounded-xl border border-line bg-surface">
                 {detail.plan.provisional_diagnoses.map((row) => (
-                  <li key={row.id || `${row.code}:${row.title}`} className="rounded-xl border border-panel-strong/60 bg-surface px-3 py-2.5">
-                    <p className="text-sm font-semibold text-ink">{row.title}</p>
-                    <p className="mt-0.5 text-xs text-muted-strong">
-                      {row.source === "icd11" && row.code ? <span className="font-mono text-blue">{row.code}</span> : null}
-                      {row.source === "icd11" && row.code ? " · " : null}
-                      {row.source === "free_text" ? "Free-text diagnosis" : "ICD-11"}
-                    </p>
+                  <li key={row.id || `${row.code}:${row.title}`} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-3 py-2">
+                    <span className="text-sm font-semibold text-ink">{row.title}</span>
+                    <span className="text-xs text-muted-strong">
+                      {row.source === "icd11" && row.code ? <span className="font-mono text-blue">{row.code} · ICD-11</span> : "Free diagnosis"}
+                    </span>
                   </li>
                 ))}
               </ul>
-            )}
-          </section>
-
-          {selectedPlan?.clinical_assessment.trim() ? (
-            <section className="rounded-2xl border border-line bg-surface px-4 py-3">
-              <h3 className="text-sm font-bold text-ink">Clinical assessment</h3>
-              <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-ink">{selectedPlan.clinical_assessment}</p>
             </section>
           ) : null}
 
           {selectedPlan ? (
-            <>
-              <section>
-                <div className="mb-2 flex items-baseline justify-between gap-2">
-                  <h3 className="text-sm font-bold text-ink">Medication orders</h3>
-                  <span className="text-xs font-semibold text-muted-strong">{medicationCount}</span>
-                </div>
-                {medicationCount === 0 ? (
-                  <p className="rounded-2xl border border-dashed border-line px-4 py-6 text-center text-sm text-muted">No medications ordered.</p>
-                ) : (
-                  <ol className="space-y-3">
-                    {medicationOrders.map((order, index) => (
-                      <NurseMedicationCard
-                        key={order.id}
-                        index={index}
-                        order={order}
-                        catalog={catalog}
-                        linked={selectedPlan.procedure_orders.filter((procedure) => procedure.linked_medication_order_id === order.id)}
-                        planServices={planScopedServices.filter((service) => firstMedicationForPlanService(medicationOrders, catalog, service.procedure_id) === order.id)}
-                      />
-                    ))}
-                  </ol>
-                )}
-              </section>
-
-              <section>
-                <div className="mb-2 flex items-baseline justify-between gap-2">
-                  <h3 className="text-sm font-bold text-ink">Procedures & interventions</h3>
-                  <span className="text-xs font-semibold text-muted-strong">{procedureCount}</span>
-                </div>
-                {procedureCount === 0 ? (
-                  <p className="rounded-2xl border border-dashed border-line px-4 py-6 text-center text-sm text-muted">No standalone procedures ordered.</p>
-                ) : (
-                  <ol className="space-y-3">
-                    {standaloneProcedures.map((order, index) => (
-                      <NurseProcedureCard key={order.id} index={index} order={order} />
-                    ))}
-                  </ol>
-                )}
-              </section>
-
-              {(selectedPlan.position === 1 || selectedPlan.patient_advices.length > 0 || selectedPlan.management_plan.trim()) ? (
-                <section className="rounded-2xl border border-panel-strong bg-panel-strong/40 px-4 py-3">
-                  <h3 className="text-sm font-bold text-blue-strong">Advice & nursing plan notes</h3>
-                  {selectedPlan.patient_advices.length === 0 && !selectedPlan.management_plan.trim() ? (
-                    <p className="mt-2 text-sm text-muted">No advice recorded.</p>
-                  ) : (
-                    <div className="mt-3 space-y-3">
-                      {selectedPlan.patient_advices.length > 0 ? (
-                        <ul className="space-y-2">
-                          {selectedPlan.patient_advices.map((advice) => (
-                            <li key={advice.id} className="rounded-xl border border-panel-strong/50 bg-surface px-3 py-2.5 text-sm leading-6 text-ink">
-                              {advice.text}
-                            </li>
-                          ))}
-                        </ul>
-                      ) : null}
-                      {selectedPlan.management_plan.trim() ? (
-                        <div className="rounded-xl border border-panel-strong/50 bg-surface px-3 py-2.5">
-                          <p className="text-[11px] font-bold uppercase tracking-wide text-muted-strong">Management plan notes</p>
-                          <p className="mt-1.5 whitespace-pre-wrap text-sm leading-6 text-ink">{selectedPlan.management_plan}</p>
-                        </div>
-                      ) : null}
-                    </div>
-                  )}
-                </section>
-              ) : null}
-            </>
+            <PlanOrders plan={selectedPlan} catalog={catalog} />
           ) : (
             <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center text-sm text-muted">This management plan was not found on the visit.</p>
           )}
@@ -1464,14 +1470,6 @@ export function ManagementPlanModal({
   );
 }
 
-function PlanStat({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="rounded-xl border border-line bg-surface px-3 py-2 text-center">
-      <p className="text-lg font-bold tabular-nums text-ink">{value}</p>
-      <p className="text-[11px] font-semibold text-muted-strong">{label}</p>
-    </div>
-  );
-}
 
 function NurseMedicationCard({
   index,
@@ -1495,20 +1493,20 @@ function NurseMedicationCard({
   const diluentName = diluent
     ? [diluent.name, diluent.strength, diluent.dosage_form].filter((part) => part.trim()).join(" · ")
     : null;
-  const details = [
-    { label: "Dose", value: dose },
-    { label: "Route", value: order.route.trim() || null },
-    { label: "Frequency", value: order.frequency.trim() || null },
-    { label: "Duration", value: duration },
-  ];
   const administration = [
     { label: "Flow rate", value: order.flow_rate.trim() || (order.flow_rate_value != null && order.flow_rate_unit ? `${order.flow_rate_value} ${order.flow_rate_unit}` : null) },
-    { label: "Infusion duration", value: order.infusion_duration_value != null ? `${order.infusion_duration_value} h` : null },
-    { label: "Diluent", value: diluentName },
-    { label: "Diluent volume", value: order.diluent_volume_value != null ? `${order.diluent_volume_value} mL` : null },
+    { label: "Infusion time", value: order.infusion_duration_value != null ? `${order.infusion_duration_value} h` : null },
     {
-      label: "Monitoring duration",
-      value: order.monitoring_duration_value != null
+      label: "Diluent",
+      value: diluentName
+        ? [diluentName, order.diluent_volume_value != null ? `${order.diluent_volume_value} mL` : null].filter(Boolean).join(" · ")
+        : null,
+    },
+    {
+      label: "Monitoring",
+      value: order.monitoring_duration_value === 0
+        ? null
+        : order.monitoring_duration_value != null
         ? `${order.monitoring_duration_value} ${order.monitoring_duration_unit || "hours"}`
         : null,
     },
@@ -1517,70 +1515,39 @@ function NurseMedicationCard({
     ...linked.filter((item) => !item.id.startsWith("diluent:") && !item.id.startsWith("medication:")),
     ...planServices,
   ];
+  const route = order.route.trim();
+  const frequency = order.frequency.trim();
 
   return (
-    <li className="rounded-2xl border border-warning-line bg-warning-soft/40 px-4 py-3.5">
-      <div className="flex items-start gap-3">
+    <li className="overflow-hidden rounded-2xl border border-warning-line bg-surface">
+      <div className="flex flex-wrap items-start gap-3 bg-warning-soft/50 px-4 py-3">
         <span className="mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-warning text-xs font-bold text-white">{index + 1}</span>
         <div className="min-w-0 flex-1">
-          <p className="text-base font-bold text-ink">
+          <p className="text-base font-bold leading-6 text-ink">
             {order.medication || "Medication"}
             {identity ? <span className="ml-2 text-sm font-medium text-muted-strong">{identity}</span> : null}
           </p>
-          <dl className="mt-3 grid gap-2 sm:grid-cols-2">
-            {details.map((item) => (
-              <div key={item.label} className="rounded-xl border border-line bg-surface px-3 py-2">
-                <dt className="text-[10px] font-bold uppercase tracking-wide text-muted-strong">{item.label}</dt>
-                <dd className="mt-0.5 text-sm font-semibold text-ink">{item.value || "—"}</dd>
-              </div>
-            ))}
-          </dl>
-          {administration.length > 0 ? (
-            <div className="mt-3 rounded-xl border border-line bg-surface px-3 py-2.5">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-muted-strong">Administration details</p>
-              <dl className="mt-2 grid gap-2 sm:grid-cols-2">
-                {administration.map((item) => (
-                  <div key={item.label} className="rounded-lg bg-surface-2 px-3 py-2">
-                    <dt className="text-[10px] font-bold uppercase tracking-wide text-muted-strong">{item.label}</dt>
-                    <dd className="mt-0.5 text-sm font-semibold text-ink">{item.value}</dd>
-                  </div>
-                ))}
-              </dl>
-            </div>
-          ) : null}
-          {order.instructions.trim() ? (
-            <div className="mt-3 rounded-xl border border-blue/20 bg-panel px-3 py-2.5">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-blue">Nursing instructions</p>
-              <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-ink">{order.instructions}</p>
-            </div>
-          ) : null}
-          {attached.length > 0 ? (
-            <div className="mt-3 rounded-xl border border-line bg-surface px-3 py-2.5">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-muted-strong">Attached to this order</p>
-              <ul className="mt-2 space-y-2">
-                {attached.map((item) => (
-                  <li key={item.id} className="rounded-lg border border-line-soft bg-surface-2 px-3 py-2">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-ink">{item.name}</p>
-                        <p className="mt-0.5 text-xs text-muted-strong">
-                          {[
-                            item.code || null,
-                            item.unit || null,
-                            item.quantity > 0 ? `Qty ${item.quantity}` : null,
-                            item.billing_scope === "plan" ? "Once for this plan" : null,
-                          ].filter(Boolean).join(" · ") || "Service attached to this medication"}
-                        </p>
-                      </div>
-                    </div>
-                    {item.notes.trim() ? <p className="mt-1.5 whitespace-pre-wrap text-sm text-ink">{item.notes}</p> : null}
-                    <ProcedureDetailBlocks details={item.details} />
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
+          <p className="mt-0.5 text-sm text-muted-strong">
+            {[dose, frequency || null, duration ? `for ${duration}` : null].filter(Boolean).join(" · ") || "Dose not specified"}
+          </p>
         </div>
+        {route ? <span className="shrink-0 rounded-full bg-blue px-2.5 py-1 text-xs font-semibold text-white">{route}</span> : null}
+      </div>
+      <div className="space-y-3 px-4 py-3 empty:hidden">
+        {administration.length > 0 ? (
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
+          {administration.map((item) => (
+            <PlanFact key={item.label} label={item.label} value={item.value} wide={item.label === "Diluent"} />
+          ))}
+        </dl>
+        ) : null}
+        {order.instructions.trim() ? (
+          <div className="rounded-xl border-l-4 border-blue bg-panel px-3 py-2">
+            <p className="text-[11px] font-semibold text-blue">Instructions</p>
+            <p className="mt-0.5 whitespace-pre-wrap text-sm leading-6 text-ink">{order.instructions}</p>
+          </div>
+        ) : null}
+        <NursingTaskList items={attached} />
       </div>
     </li>
   );
@@ -1598,43 +1565,42 @@ function firstMedicationForPlanService(orders: MedicationOrder[], catalog: Catal
 }
 
 function NurseProcedureCard({ index, order }: { index: number; order: ProcedureOrder }) {
-  const meta = [
-    order.code ? `Code ${order.code}` : null,
-    order.unit || null,
-    order.quantity > 0 ? `Qty ${order.quantity}` : null,
-    order.billing_scope === "plan" ? "Charged once for this plan" : null,
-  ].filter(Boolean);
   const associated = procedureServiceCharges(order.details);
 
   return (
-    <li className="rounded-2xl border border-success/20 bg-success-soft/30 px-4 py-3.5">
-      <div className="flex items-start gap-3">
+    <li className="overflow-hidden rounded-2xl border border-success/30 bg-surface" title={order.code || undefined}>
+      <div className="flex flex-wrap items-start gap-3 bg-success-soft/50 px-4 py-3">
         <span className="mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-success text-xs font-bold text-white">{index + 1}</span>
         <div className="min-w-0 flex-1">
-          <p className="text-base font-bold text-ink">{order.name || "Procedure"}</p>
-          {meta.length > 0 ? <p className="mt-0.5 text-xs text-muted-strong">{meta.join(" · ")}</p> : null}
-          <ProcedureDetailBlocks details={order.details} />
-          {associated.length > 0 ? (
-            <div className="mt-3 rounded-xl border border-line bg-surface px-3 py-2.5">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-muted-strong">Associated services</p>
-              <ul className="mt-2 space-y-1 text-sm text-ink">
-                {associated.map((service) => (
-                  <li key={service.service_id}>
-                    <span className="font-semibold">{service.name}</span>
-                    {service.code ? <span className="text-xs text-muted"> · {service.code}</span> : null}
-                    {service.quantity > 1 ? <span className="text-xs text-muted"> · Qty {service.quantity}</span> : null}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-          {order.notes.trim() ? (
-            <div className="mt-3 rounded-xl border border-line bg-surface px-3 py-2.5">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-muted-strong">Order notes</p>
-              <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-ink">{order.notes}</p>
-            </div>
+          <p className="text-base font-bold leading-6 text-ink">{order.name || "Procedure"}</p>
+          {order.quantity > 1 || order.billing_scope === "plan" ? (
+            <p className="mt-0.5 text-sm text-muted-strong">
+              {[order.quantity > 1 ? `× ${order.quantity}` : null, order.billing_scope === "plan" ? "Once for this plan" : null].filter(Boolean).join(" · ")}
+            </p>
           ) : null}
         </div>
+      </div>
+      <div className="space-y-3 px-4 py-3 empty:hidden">
+        <ProcedureDetailBlocks details={order.details} />
+        {associated.length > 0 ? (
+          <div>
+            <p className="mb-1.5 text-[11px] font-semibold text-muted">Also required</p>
+            <ul className="flex flex-wrap gap-1.5">
+              {associated.map((service) => (
+                <li key={service.service_id} className="rounded-full border border-line bg-surface-2 px-2.5 py-1 text-xs font-semibold text-ink" title={service.code || undefined}>
+                  {service.name}
+                  {service.quantity > 1 ? <span className="ml-1 font-medium text-muted">× {service.quantity}</span> : null}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        {order.notes.trim() ? (
+          <div className="rounded-xl border-l-4 border-blue bg-panel px-3 py-2">
+            <p className="text-[11px] font-semibold text-blue">Order notes</p>
+            <p className="mt-0.5 whitespace-pre-wrap text-sm leading-6 text-ink">{order.notes}</p>
+          </div>
+        ) : null}
       </div>
     </li>
   );
@@ -1669,21 +1635,16 @@ function ProcedureDetailBlocks({ details }: { details?: ProcedureDetails }) {
   const shortRows = rows.filter((row) => !row.long);
   const longRows = rows.filter((row) => row.long);
   return (
-    <div className="mt-3 space-y-2">
+    <div className="mt-2 space-y-2">
       {shortRows.length > 0 ? (
-        <dl className="grid gap-2 sm:grid-cols-2">
-          {shortRows.map((row) => (
-            <div key={row.id} className="rounded-xl border border-line bg-surface px-3 py-2">
-              <dt className="text-[10px] font-bold uppercase tracking-wide text-muted-strong">{row.label}</dt>
-              <dd className="mt-0.5 text-sm font-semibold text-ink">{row.value}</dd>
-            </div>
-          ))}
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
+          {shortRows.map((row) => <PlanFact key={row.id} label={row.label} value={row.value} />)}
         </dl>
       ) : null}
       {longRows.map((row) => (
-        <div key={row.id} className="rounded-xl border border-line bg-surface px-3 py-2.5">
-          <p className="text-[10px] font-bold uppercase tracking-wide text-muted-strong">{row.label}</p>
-          <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-ink">{row.value}</p>
+        <div key={row.id}>
+          <p className="text-[11px] font-semibold text-muted">{row.label}</p>
+          <p className="mt-0.5 whitespace-pre-wrap text-sm leading-6 text-ink">{row.value}</p>
         </div>
       ))}
     </div>
@@ -2676,6 +2637,11 @@ function formatClock(value: string) {
 
 function clockLabel(ms: number) {
   const total = Math.floor(ms / 1000);
+  const days = Math.floor(total / 86400);
+  if (days > 0) {
+    const restHours = Math.floor((total % 86400) / 3600);
+    return restHours > 0 ? `${days}d ${restHours}h` : `${days}d`;
+  }
   const hours = Math.floor(total / 3600);
   const minutes = Math.floor((total % 3600) / 60);
   const seconds = total % 60;

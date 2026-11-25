@@ -1,3 +1,4 @@
+import { ReportCredentialsPanel } from "./ReportCredentials";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { api, type User } from "../api";
@@ -174,6 +175,14 @@ export function ProfilePage({
             </div>
           </form>
         </Card>
+        {user.role === "Doctor" ? (
+          <div className="xl:col-start-1">
+            <Card>
+              <Section index="3" title="Report details" />
+              <ReportCredentialsPanel token={token} userId={user.id} canEdit />
+            </Card>
+          </div>
+        ) : null}
         <Summary
           title={name || user.name}
           lines={[

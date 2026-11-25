@@ -290,6 +290,7 @@ export function registerTriage(app: FastifyInstance, pool: pg.Pool) {
       JOIN patients p ON p.id = v.patient_id
       JOIN patient_visit_triages t ON t.visit_id = v.id
       LEFT JOIN users d ON d.id = v.assigned_doctor_id
+      LEFT JOIN medical_services ps ON ps.id = v.professional_service_id
       ${where}`;
     const counted = await pool.query<{ total: number }>(`SELECT count(*)::int AS total ${from}`, values);
     const total = counted.rows[0]?.total ?? 0;
@@ -300,6 +301,7 @@ export function registerTriage(app: FastifyInstance, pool: pg.Pool) {
               v.monitoring_status, ${phaseExpr} AS investigation_phase,
               d.name AS assigned_doctor_name, v.hotel_room_no, v.clinic_id, c.name AS clinic_name,
               h.name AS hotel_name, p.name AS patient_name, p.mrn AS patient_mrn,
+              ps.name AS professional_service_name, ps.code AS professional_service_code,
               t.triage_category, t.chief_complaint, t.completed_at AS triage_completed_at
        ${from}
        ORDER BY CASE WHEN v.status IN ('to_doctor', 'consultation_in_progress') THEN 0 ELSE 1 END,
@@ -345,6 +347,23 @@ export function registerTriage(app: FastifyInstance, pool: pg.Pool) {
        ORDER BY o.recorded_at DESC`,
       monitoringValues,
     );
+    // Visits whose monitoring has started but where the nurse has not saved a reading yet.
+    const monitoringVisits = await pool.query(
+      `SELECT v.id AS visit_id, v.patient_id, v.monitoring_status, v.monitoring_started_at, v.status AS visit_status,
+              v.hotel_room_no, h.name AS hotel_name, p.name AS patient_name, p.mrn AS patient_mrn,
+              t.chief_complaint, e.case_priority
+       FROM patient_visits v
+       JOIN patients p ON p.id = v.patient_id
+       JOIN clinics c ON c.id = v.clinic_id
+       JOIN hotels h ON h.id = c.hotel_id
+       JOIN patient_visit_triages t ON t.visit_id = v.id
+       LEFT JOIN patient_visit_encounters e ON e.visit_id = v.id
+       WHERE ${monitoringClauses.join(" AND ")}
+         AND v.monitoring_status = 'in_progress'
+         AND NOT EXISTS (SELECT 1 FROM patient_visit_nurse_observations o WHERE o.visit_id = v.id)
+       ORDER BY v.monitoring_started_at DESC NULLS LAST`,
+      monitoringValues,
+    );
     const attentionResult = await pool.query(
       `SELECT v.id, v.visit_number, v.patient_id, v.status, v.visit_type, v.status_changed_at,
               v.monitoring_status, ${phaseExpr} AS investigation_phase,
@@ -377,6 +396,7 @@ export function registerTriage(app: FastifyInstance, pool: pg.Pool) {
       page_size: query.pageSize,
       summary: { ...summary, needs_attention: attention.length },
       monitoring: monitoring.rows.map((row) => presentDoctorMonitoring(row as Record<string, unknown>)),
+      monitoring_visits: monitoringVisits.rows.map((row) => presentMonitoringVisit(row as Record<string, unknown>)),
       attention,
     };
   });
@@ -397,7 +417,9 @@ export function registerTriage(app: FastifyInstance, pool: pg.Pool) {
               t.chief_complaint, t.temperature_c, t.pulse, t.respiratory_rate, t.spo2, t.blood_pressure,
               t.allergies, t.medications, t.relevant_history, t.relevant_history_items, t.relevant_history_other,
               t.initial_assessment, t.triage_category, t.completed_at AS triage_completed_at,
-              d.name AS assigned_doctor_name, n.name AS completed_by_name
+              d.name AS assigned_doctor_name, n.name AS completed_by_name,
+              ps.name AS professional_service_name, ps.code AS professional_service_code,
+              v.referral_note, v.referred_at, (SELECT rh.name FROM hospitals rh WHERE rh.id = v.referred_hospital_id) AS referred_hospital_name
        FROM patient_visits v
        JOIN clinics c ON c.id = v.clinic_id
        JOIN hotels h ON h.id = c.hotel_id
@@ -405,6 +427,7 @@ export function registerTriage(app: FastifyInstance, pool: pg.Pool) {
        JOIN patient_visit_triages t ON t.visit_id = v.id
        LEFT JOIN users d ON d.id = v.assigned_doctor_id
        LEFT JOIN users n ON n.id = t.completed_by
+       LEFT JOIN medical_services ps ON ps.id = v.professional_service_id
        WHERE v.id = $1
          AND v.deleted_at IS NULL
          AND p.deleted_at IS NULL
@@ -718,6 +741,22 @@ const caseFocuses = [
   "under_nursing_care",
   "encounter_complete",
 ] as const;
+
+function presentMonitoringVisit(row: Record<string, unknown>) {
+  return {
+    visit_id: String(row.visit_id),
+    patient_id: String(row.patient_id),
+    patient_name: String(row.patient_name),
+    patient_mrn: String(row.patient_mrn),
+    hotel_room_no: typeof row.hotel_room_no === "string" ? row.hotel_room_no : null,
+    hotel_name: typeof row.hotel_name === "string" ? row.hotel_name : null,
+    monitoring_status: row.monitoring_status === "in_progress" || row.monitoring_status === "completed" ? row.monitoring_status : "none",
+    monitoring_started_at: row.monitoring_started_at ? new Date(String(row.monitoring_started_at)).toISOString() : null,
+    visit_status: typeof row.visit_status === "string" ? row.visit_status : "to_doctor",
+    chief_complaint: typeof row.chief_complaint === "string" ? row.chief_complaint : null,
+    case_priority: row.case_priority === "stable" || row.case_priority === "urgent" || row.case_priority === "emergency" ? row.case_priority : null,
+  };
+}
 
 function presentDoctorMonitoring(row: Record<string, unknown>) {
   return {

@@ -1,6 +1,6 @@
 import type { User } from "./api";
 
-type ResourceName = "user" | "hotel" | "clinic" | "patient" | "visit" | "triage" | "activity" | "role";
+type ResourceName = "user" | "hotel" | "hospital" | "invoice" | "payment" | "finance" | "clinic" | "patient" | "visit" | "triage" | "activity" | "role";
 type ActionName = "view" | "create" | "update" | "delete";
 
 export function canManageSettings(actor: User) {
@@ -24,11 +24,11 @@ export function canAct(actor: User, resource: ResourceName, action: ActionName, 
   const entry = actor.access?.[resource]?.[action];
   if (!entry || entry.level === "none") return false;
   if (action !== "create" && entry.level === "own" && record?.ownerId !== actor.id) return false;
-  if ((resource === "clinic" || resource === "patient" || resource === "visit" || resource === "triage") && record?.clinicId && !entry.allClinics && !entry.clinicIds.includes(record.clinicId)) return false;
+  if ((resource === "clinic" || resource === "patient" || resource === "visit" || resource === "triage" || resource === "invoice" || resource === "payment" || resource === "finance") && record?.clinicId && !entry.allClinics && !entry.clinicIds.includes(record.clinicId)) return false;
   return true;
 }
 
-const areas: Record<string, string> = { user: "users", hotel: "hotels", clinic: "clinics", patient: "patients", visit: "visits", triage: "triage", activity: "activity", role: "roles" };
+const areas: Record<string, string> = { user: "users", hotel: "hotels", hospital: "hospitals", invoice: "invoices", payment: "payments", finance: "finance approvals", clinic: "clinics", patient: "patients", visit: "visits", triage: "triage", activity: "activity", role: "roles" };
 
 export function permissionTitle(permission: { resource: string; action: string; ownership: string }) {
   const area = areas[permission.resource] ?? permission.resource;

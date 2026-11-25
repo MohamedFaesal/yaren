@@ -5,6 +5,7 @@ import { canAct, permissionTitle } from "../access";
 import { useToast } from "../toast";
 import { EntityActivityPanel } from "./EntityActivityPanel";
 import { ProfileAvatar } from "./ProfilePage";
+import { ReportCredentialsPanel } from "./ReportCredentials";
 import { Card, ConfirmDialog, Detail, IconAction, Page, RoleLabel, Section, Status, Summary, formatWhen, messageOf, secondary, typeLabel } from "./ui";
 
 export function UserViewPage({ token, actor }: { token: string; actor: User }) {
@@ -87,6 +88,12 @@ export function UserViewPage({ token, actor }: { token: string; actor: User }) {
                   { label: "Created", value: formatWhen(user.created_at) },
                   { label: "Updated", value: formatWhen(user.updated_at) },
                 ]} />
+                {user.role === "Doctor" ? (
+                  <>
+                    <div className="mt-6"><Section index="3" title="Report details" /></div>
+                    <ReportCredentialsPanel token={token} userId={user.id} canEdit={canWrite || actor.id === user.id} />
+                  </>
+                ) : null}
               </div>
             ) : null}
             {tab === "permissions" ? (

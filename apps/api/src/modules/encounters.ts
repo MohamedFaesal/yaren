@@ -8,6 +8,7 @@ import { loadAccess, workspaceClinicOptionsWhere } from "../permissions.js";
 import { fileUrl, removeUpload, saveEncounterFile } from "../uploads.js";
 import { changed, noteActivity } from "./activity.js";
 import { assertNurseForClinic } from "./triage.js";
+import { assertReferralHospital } from "./hospitals.js";
 import { icd11Title } from "../icd11.js";
 import { listVisitInvestigations, materializeInvestigations } from "../investigation-helpers.js";
 
@@ -102,7 +103,7 @@ const encounterSchema = z.object({
     diluent_volume_value: z.number().positive().max(100000).nullable().optional().transform((value) => value ?? null),
     infusion_duration_value: z.number().positive().max(1000).nullable().optional().transform((value) => value ?? null),
     infusion_input: z.enum(["rate", "duration"]).optional().transform((value) => value ?? "rate"),
-    monitoring_duration_value: z.number().positive().max(1000).nullable().optional().transform((value) => value ?? null),
+    monitoring_duration_value: z.number().min(0).max(1000).nullable().optional().transform((value) => value ?? null),
     monitoring_duration_unit: z.enum(["", "minutes", "hours"]).optional().transform((value) => value ?? ""),
     instructions: z.string().trim().max(500).optional().transform((value) => value ?? ""),
   })).max(40).optional().transform((value) => value ?? []),
@@ -130,9 +131,14 @@ const encounterSchema = z.object({
 const finishSchema = encounterSchema.extend({
   outcome: z.enum(["complete", "refer", "send"]),
   assigned_nurse_id: z.string().uuid().nullable().optional(),
+  referred_hospital_id: z.string().uuid().nullable().optional(),
+  referral_note: z.string().trim().max(1000).optional().transform((value) => value ?? ""),
 }).superRefine((value, context) => {
   if (value.outcome === "send" && !value.assigned_nurse_id) {
     context.addIssue({ code: "custom", message: "Choose the nurse who will handle this patient", path: ["assigned_nurse_id"] });
+  }
+  if (value.outcome === "refer" && !value.referred_hospital_id) {
+    context.addIssue({ code: "custom", message: "Choose the hospital the patient is referred to", path: ["referred_hospital_id"] });
   }
   if (!value.chief_complaint.trim()) {
     context.addIssue({ code: "custom", message: "Enter the chief complaint", path: ["chief_complaint"] });
@@ -225,7 +231,9 @@ export function registerEncounters(app: FastifyInstance, pool: pg.Pool) {
     const { id } = request.params as { id: string };
     const visit = await loadCase(pool, request.user, id);
     if (!encounterOpen(visit.status)) throw new ApplicationError(422, "encounter_finished", "This encounter is already finished");
-    const body = await applyRouteProcedures(pool, id, resolveDiagnosis(parse(encounterSchema, request.body)));
+    // Step saves accept procedures already saved and unchanged, so an order saved before a
+    // form gained a required field cannot block saving History, Vitals, etc.
+    const body = await applyRouteProcedures(pool, id, resolveDiagnosis(parse(encounterSchema, request.body)), { strict: false });
     await saveEncounter(pool, id, body, null);
     noteActivity(request, { entity: "patient", entityId: visit.patient_id, summary: `Saved the clinical encounter for ${visit.patient_name}` });
     return presentEncounter(pool, visit);
@@ -236,8 +244,8 @@ export function registerEncounters(app: FastifyInstance, pool: pg.Pool) {
     const visit = await loadCase(pool, request.user, id);
     if (!encounterOpen(visit.status)) throw new ApplicationError(422, "encounter_finished", "This encounter is already finished");
     const parsed = parse(finishSchema, request.body);
-    const { outcome, assigned_nurse_id: nurseId, ...encounterInput } = parsed;
-    const prepared = await applyRouteProcedures(pool, id, resolveDiagnosis(encounterInput));
+    const { outcome, assigned_nurse_id: nurseId, referred_hospital_id: hospitalId, referral_note: referralNote, ...encounterInput } = parsed;
+    const prepared = await applyRouteProcedures(pool, id, resolveDiagnosis(encounterInput), { strict: true });
     const hasInvestigations = prepared.investigations.length > 0;
     const hasMonitoring = prepared.procedure_orders.some((order) => orderIncludesMonitoring(order));
     if (outcome !== "send" && (hasInvestigations || hasMonitoring)) {
@@ -247,6 +255,7 @@ export function registerEncounters(app: FastifyInstance, pool: pg.Pool) {
       throw new ApplicationError(422, "invalid_outcome", "Send to Nurse needs an investigation or a monitoring service");
     }
     const nurse = outcome === "send" && nurseId ? await assertNurseForClinic(pool, nurseId, visit.clinic_id) : null;
+    const hospital = outcome === "refer" && hospitalId ? await assertReferralHospital(pool, hospitalId) : null;
     const nextStatus = outcome === "complete"
       ? "encounter_complete"
       : outcome === "refer"
@@ -291,10 +300,18 @@ export function registerEncounters(app: FastifyInstance, pool: pg.Pool) {
          WHERE id = $1 AND deleted_at IS NULL AND status = $6`,
         [id, nextStatus, nurse?.id ?? null, outcome === "send" && hasMonitoring, hasNursingPlan, visit.status, outcome === "send"],
       );
+      if (hospital) {
+        await client.query(
+          `UPDATE patient_visits
+           SET referred_hospital_id = $2, referred_at = now(), referral_note = $3
+           WHERE id = $1`,
+          [id, hospital.id, referralNote],
+        );
+      }
       await client.query(
         `INSERT INTO patient_visit_status_history (visit_id, from_status, to_status, changed_by, note)
          VALUES ($1, $2, $3, $4, $5)`,
-        [id, visit.status, nextStatus, request.user.sub, nurse ? `Assigned to nurse ${nurse.name}` : nextLabel],
+        [id, visit.status, nextStatus, request.user.sub, nurse ? `Assigned to nurse ${nurse.name}` : hospital ? `Referred to ${hospital.name}` : nextLabel],
       );
       await client.query("COMMIT");
     } catch (error) {
@@ -309,11 +326,13 @@ export function registerEncounters(app: FastifyInstance, pool: pg.Pool) {
       summary: nurse
         ? `Finished the clinical encounter for ${visit.patient_name} and sent to ${nurse.name}`
         : outcome === "refer"
-          ? `Referred ${visit.patient_name}`
+          ? `Referred ${visit.patient_name}${hospital ? ` to ${hospital.name}` : ""}`
           : `Completed the encounter for ${visit.patient_name}`,
       changes: [
         changed("Status", finishStatusLabel(visit.status), nextLabel),
         nurse ? changed("Nurse", null, nurse.name) : null,
+        hospital ? changed("Referred to", null, hospital.name) : null,
+        hospital ? changed("Referral reason", null, referralNote) : null,
       ].filter((item) => item !== null),
     });
     const finished = await loadCase(pool, request.user, id);
@@ -484,7 +503,12 @@ function resolveDiagnosis(body: EncounterBody): EncounterBody {
   };
 }
 
-async function applyRouteProcedures<T extends EncounterBody>(db: pg.Pool | pg.PoolClient, visitId: string, body: T): Promise<T> {
+async function applyRouteProcedures<T extends EncounterBody>(
+  db: pg.Pool | pg.PoolClient,
+  visitId: string,
+  body: T,
+  options: { strict: boolean },
+): Promise<T> {
   const orders = body.medication_orders.filter((order) => order.medication_id && order.route);
   const medicationIds = [...new Set(orders.map((order) => order.medication_id).filter((id): id is string => Boolean(id)))];
   const linked = new Map<string, { id: string; name: string; code: string; unit: string; price: number | null; charge_once_per_plan: boolean }[]>();
@@ -530,6 +554,8 @@ async function applyRouteProcedures<T extends EncounterBody>(db: pg.Pool | pg.Po
   for (const order of orders) {
     const services = linked.get(`${order.medication_id}\n${order.route}`) ?? [];
     for (const service of services) {
+      // 0 = the doctor decided no monitoring is needed, so it is neither charged nor handed to nursing.
+      if (order.monitoring_duration_value === 0 && isMonitoringService(service)) continue;
       if (service.charge_once_per_plan) {
         planServices.set(service.id, service);
         continue;
@@ -569,15 +595,45 @@ async function applyRouteProcedures<T extends EncounterBody>(db: pg.Pool | pg.Po
       details: {},
     });
   }
-  const normalizedManual = await normalizeManualProcedures(db, visitId, manual);
+  const normalizedManual = await normalizeManualProcedures(db, visitId, manual, options);
   return { ...body, procedure_orders: [...normalizedManual, ...planOrders, ...linkedOrders] };
+}
+
+/** Saved procedure details by order id, serialized for comparison with an incoming save. */
+async function loadSavedProcedureDetails(db: pg.Pool | pg.PoolClient, visitId: string) {
+  const result = await db.query<{ procedure_orders: unknown }>(
+    `SELECT procedure_orders FROM patient_visit_encounters WHERE visit_id = $1::uuid`,
+    [visitId],
+  );
+  const saved = new Map<string, string>();
+  const orders = result.rows[0]?.procedure_orders;
+  if (!Array.isArray(orders)) return saved;
+  for (const order of orders) {
+    if (order && typeof order === "object" && "id" in order && typeof order.id === "string") {
+      saved.set(order.id, stableJson("details" in order ? order.details ?? {} : {}));
+    }
+  }
+  return saved;
+}
+
+function stableJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+  if (value && typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, entry]) => entry != null && entry !== "")
+      .sort(([left], [right]) => left.localeCompare(right));
+    return `{${entries.map(([key, entry]) => `${JSON.stringify(key)}:${stableJson(entry)}`).join(",")}}`;
+  }
+  return JSON.stringify(value ?? null);
 }
 
 async function normalizeManualProcedures(
   db: pg.Pool | pg.PoolClient,
   visitId: string,
   orders: EncounterBody["procedure_orders"],
+  options: { strict: boolean },
 ): Promise<EncounterBody["procedure_orders"]> {
+  const savedDetails = options.strict ? new Map<string, string>() : await loadSavedProcedureDetails(db, visitId);
   const ids = [...new Set(orders.map((item) => item.procedure_id).filter((id): id is string => Boolean(id)))];
   if (ids.length === 0) return orders.map((item) => ({ ...item, details: {} }));
   const catalog = await db.query<{
@@ -605,7 +661,10 @@ async function normalizeManualProcedures(
     if (!form) return { ...item, details: {} };
     const checked = procedureDetailErrors(form, item.details);
     const message = Object.values(checked.errors)[0];
-    if (message) throw new ApplicationError(422, "invalid_body", `${item.name}: ${message}`);
+    const unchangedSinceSaved = savedDetails.get(item.id) === stableJson(item.details ?? {});
+    if (message && !unchangedSinceSaved) {
+      throw new ApplicationError(422, "invalid_body", `Management Plan → ${item.name}: ${message}`);
+    }
     return { ...item, details: checked.details, quantity: quantityForProcedureForm(form, checked.details, item.quantity) };
   });
   if (!prepared.some((item) => item.procedure_id && procedureFormById(byId.get(item.procedure_id)?.procedure_form ?? null))) return prepared;

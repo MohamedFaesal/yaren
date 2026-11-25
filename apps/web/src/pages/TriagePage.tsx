@@ -117,6 +117,7 @@ export function TriagePage({ token, actor }: { token: string; actor: User }) {
   const [sampleItems, setSampleItems] = useState<SampleCollectionItem[]>([]);
   const [sampleLoading, setSampleLoading] = useState(false);
   const [sampleBusy, setSampleBusy] = useState<string | null>(null);
+  const [bulkSample, setBulkSample] = useState<{ item: SampleCollectionItem; kind: "collect" | "send" } | null>(null);
   const [nurseSummary, setNurseSummary] = useState<NurseDashboardSummary>({
     waiting_for_triage: 0,
     triage_in_progress: 0,
@@ -734,10 +735,11 @@ export function TriagePage({ token, actor }: { token: string; actor: User }) {
         <SampleCollectionCard
           items={sampleItems}
           loading={sampleLoading}
+          now={now}
           busyId={sampleBusy}
           onViewTests={openTestsModal}
-          onCollect={(item) => void collectVisit(item)}
-          onSend={(item) => void sendVisit(item)}
+          onCollect={(item) => setBulkSample({ item, kind: "collect" })}
+          onSend={(item) => setBulkSample({ item, kind: "send" })}
         />
         <MonitoringPanel
           items={monitorItems}
@@ -749,15 +751,40 @@ export function TriagePage({ token, actor }: { token: string; actor: User }) {
         />
       </div>
 
+      <ConfirmDialog
+        open={bulkSample != null}
+        className="z-[80]"
+        tone="primary"
+        eyebrow="Confirm"
+        title={bulkSample?.kind === "collect"
+          ? `Mark ${bulkSample.item.collectable_count} sample${bulkSample.item.collectable_count === 1 ? "" : "s"} as collected?`
+          : `Send ${bulkSample?.item.sendable_count ?? 0} sample${bulkSample?.item.sendable_count === 1 ? "" : "s"} to the lab?`}
+        body={bulkSample
+          ? bulkSample.kind === "collect"
+            ? `Every test still waiting for collection for ${bulkSample.item.patient_name} will be marked collected now, under your name. To do them one by one, open View tests.`
+            : `Every collected sample for ${bulkSample.item.patient_name} will be marked sent to the lab now, under your name. To send them one by one, open View tests.`
+          : ""}
+        confirmLabel={bulkSample?.kind === "collect" ? "Mark collected" : "Send to lab"}
+        cancelLabel="Cancel"
+        pendingLabel="Saving…"
+        pending={sampleBusy != null && bulkSample != null && sampleBusy === `${bulkSample.item.visit_id}:${bulkSample.kind}`}
+        onCancel={() => setBulkSample(null)}
+        onConfirm={() => {
+          if (!bulkSample) return;
+          const { item, kind } = bulkSample;
+          void (kind === "collect" ? collectVisit(item) : sendVisit(item)).finally(() => setBulkSample(null));
+        }}
+      />
+
       {testsModalItem ? (
         <TestsOrderedModal
           token={token}
           item={testsModalItem}
           busyId={sampleBusy}
           onClose={() => setTestsModal(null)}
-          onCollect={(item) => void collectVisit(item)}
+          onCollect={(item) => setBulkSample({ item, kind: "collect" })}
           onCollectOne={collectInvestigation}
-          onSend={(item) => void sendVisit(item)}
+          onSend={(item) => setBulkSample({ item, kind: "send" })}
           onSendOne={sendInvestigation}
         />
       ) : null}
@@ -1385,6 +1412,11 @@ function formatRegistered(value: string) {
 
 function clockLabel(ms: number) {
   const total = Math.floor(ms / 1000);
+  const days = Math.floor(total / 86400);
+  if (days > 0) {
+    const restHours = Math.floor((total % 86400) / 3600);
+    return restHours > 0 ? `${days}d ${restHours}h` : `${days}d`;
+  }
   const hours = Math.floor(total / 3600);
   const minutes = Math.floor((total % 3600) / 60);
   const seconds = total % 60;

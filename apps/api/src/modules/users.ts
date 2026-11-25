@@ -1,4 +1,4 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import type pg from "pg";
 import { z } from "zod";
 import { ApplicationError } from "@yaren/shared-kernel";
@@ -6,6 +6,7 @@ import { authenticate, isUniqueViolation, manageableTypes, parse, roles } from "
 import { hashPassword } from "../password.js";
 import { assertCan, loadAccess, readUserAccess, saveUserAccess, validateUserAccess, viewWhere } from "../permissions.js";
 import { changed, noteActivity, permissionLabel } from "./activity.js";
+import { fileUrl, removeUpload, saveSignature } from "../uploads.js";
 
 const columns = `id, name, email, phone, type, role, is_active, created_by, created_at, updated_at, deleted_at,
   CASE WHEN photo_path IS NOT NULL THEN '/uploads/' || photo_path ELSE NULL END AS photo_url`;
@@ -93,7 +94,82 @@ async function findUser(pool: pg.Pool, id: string) {
   return result.rows[0] as { id: string; type: string; created_by: string | null } | undefined;
 }
 
+const credentialsSchema = z.object({
+  specialty: z.string().trim().max(120).optional().transform((value) => value ?? ""),
+  syndicate_number: z.string().trim().max(60).optional().transform((value) => value ?? ""),
+});
+
+type Credentials = { specialty: string; syndicate_number: string; signature_path: string | null; name: string; created_by: string | null; type: string };
+
+/** The person themselves, or anyone allowed to update this user, may change report credentials. */
+async function loadCredentialsTarget(pool: pg.Pool, request: FastifyRequest, id: string, action: "view" | "update") {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw new ApplicationError(404, "not_found", "User was not found");
+  const result = await pool.query<Credentials>(
+    "SELECT name, specialty, syndicate_number, signature_path, created_by, type FROM users WHERE id = $1 AND deleted_at IS NULL",
+    [id],
+  );
+  const row = result.rows[0];
+  if (!row) throw new ApplicationError(404, "not_found", "User was not found");
+  if (id !== request.user.sub) await assertCan(pool, request, { resource: "user", action, ownerId: row.created_by });
+  return row;
+}
+
+function presentCredentials(row: Pick<Credentials, "specialty" | "syndicate_number" | "signature_path">) {
+  return { specialty: row.specialty, syndicate_number: row.syndicate_number, signature_url: fileUrl(row.signature_path) };
+}
+
 export function registerUsers(app: FastifyInstance, pool: pg.Pool) {
+  app.get("/api/users/:id/credentials", { preHandler: authenticate }, async (request) => {
+    const { id } = request.params as { id: string };
+    return presentCredentials(await loadCredentialsTarget(pool, request, id, "view"));
+  });
+
+  app.patch("/api/users/:id/credentials", { preHandler: authenticate }, async (request) => {
+    const { id } = request.params as { id: string };
+    const previous = await loadCredentialsTarget(pool, request, id, "update");
+    const body = parse(credentialsSchema, request.body);
+    const result = await pool.query<Credentials>(
+      "UPDATE users SET specialty = $2, syndicate_number = $3, updated_at = now() WHERE id = $1 RETURNING specialty, syndicate_number, signature_path",
+      [id, body.specialty, body.syndicate_number],
+    );
+    noteActivity(request, {
+      entity: "user",
+      entityId: id,
+      summary: `Updated report details for ${previous.name}`,
+      changes: [
+        changed("Specialty", previous.specialty || null, body.specialty || null),
+        changed("Syndicate number", previous.syndicate_number || null, body.syndicate_number || null),
+      ].filter((item) => item !== null),
+    });
+    return presentCredentials(result.rows[0]!);
+  });
+
+  app.post("/api/users/:id/signature", { preHandler: authenticate }, async (request) => {
+    const { id } = request.params as { id: string };
+    const previous = await loadCredentialsTarget(pool, request, id, "update");
+    const file = await request.file();
+    if (!file) throw new ApplicationError(422, "signature_required", "Choose an image of the signature");
+    const signaturePath = await saveSignature(id, file, previous.signature_path);
+    const result = await pool.query<Credentials>(
+      "UPDATE users SET signature_path = $2, updated_at = now() WHERE id = $1 RETURNING specialty, syndicate_number, signature_path",
+      [id, signaturePath],
+    );
+    noteActivity(request, { entity: "user", entityId: id, summary: `Updated the report signature for ${previous.name}` });
+    return presentCredentials(result.rows[0]!);
+  });
+
+  app.delete("/api/users/:id/signature", { preHandler: authenticate }, async (request) => {
+    const { id } = request.params as { id: string };
+    const previous = await loadCredentialsTarget(pool, request, id, "update");
+    const result = await pool.query<Credentials>(
+      "UPDATE users SET signature_path = NULL, updated_at = now() WHERE id = $1 RETURNING specialty, syndicate_number, signature_path",
+      [id],
+    );
+    await removeUpload(previous.signature_path);
+    noteActivity(request, { entity: "user", entityId: id, summary: `Removed the report signature for ${previous.name}` });
+    return presentCredentials(result.rows[0]!);
+  });
+
   app.get("/api/clinical-staff", { preHandler: authenticate }, async () => {
     const result = await pool.query<{ id: string; name: string; role: string }>(
       `SELECT id, name, role

@@ -65,7 +65,14 @@ export function ClinicViewPage({ token, actor }: { token: string; actor: User })
                   { label: "Created", value: formatWhen(clinic.created_at) },
                   { label: "Updated", value: formatWhen(clinic.updated_at) },
                 ]} />
-                <div className="mt-6"><Section index="2" title="Location" /></div>
+                <div className="mt-6"><Section index="2" title="Contact details" /></div>
+                <Detail items={[
+                  { label: "Phone", value: [clinic.phone, clinic.alt_phone].filter(Boolean).join(" · ") || "—" },
+                  { label: "Email", value: clinic.email || "—" },
+                  { label: "Website", value: clinic.website || "—" },
+                  { label: "Address", value: clinic.address || "—" },
+                ]} />
+                <div className="mt-6"><Section index="3" title="Location" /></div>
                 <Detail items={[
                   { label: "City", value: clinic.city },
                   { label: "Area", value: clinic.area },

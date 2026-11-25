@@ -20,6 +20,7 @@ const entityOptions = [
   { value: "", label: "All areas" },
   { value: "user", label: "Users" },
   { value: "hotel", label: "Hotels" },
+  { value: "hospital", label: "Hospitals" },
   { value: "clinic", label: "Clinics" },
   { value: "patient", label: "Patients" },
   { value: "session", label: "Sign-in" },
@@ -223,6 +224,7 @@ function entityPath(entity: string | null, entityId: string | null) {
   if (!entity || !entityId) return null;
   if (entity === "user") return `/users/${entityId}`;
   if (entity === "hotel") return `/hotels/${entityId}`;
+  if (entity === "hospital") return `/hospitals/${entityId}`;
   if (entity === "clinic") return `/clinics/${entityId}`;
   if (entity === "patient") return `/patients/${entityId}`;
   if (entity === "role") return `/roles/${entityId}`;
@@ -232,6 +234,7 @@ function entityPath(entity: string | null, entityId: string | null) {
 function entityLabel(entity: string | null) {
   if (entity === "user") return "user";
   if (entity === "hotel") return "hotel";
+  if (entity === "hospital") return "hospital";
   if (entity === "clinic") return "clinic";
   if (entity === "patient") return "patient";
   if (entity === "role") return "role";

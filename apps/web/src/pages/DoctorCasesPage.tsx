@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Link } from "react-router";
-import { api, investigationStatusLabel, monitoringStatusClass, monitoringStatusLabel, nursingPlanStatusClass, nursingPlanStatusLabel, visitStatusChips, visitStatusText, visitTypeLabel, waitMinutes, type CasePriority, type CatalogMedication, type CloseEncounterPreview, type CloseEncounterRequest, type CloseEncounterResult, type CloseResolutionAction, type DoctorAttentionItem, type DoctorAttentionReason, type DoctorAttentionUrgency, type DoctorCase, type DoctorCaseDetail, type DoctorCasePage, type DoctorCaseSummary, type DoctorMonitoringRecord, type GeneralSettings, type InvestigationPhase, type ManagementPlanRecord, type MedicalService, type MedicationOrder, type MonitoringStatus, type NursingPlanDetail, type ProcedureOrder, type TriageCategory, type User, type VisitCareStatus } from "../api";
+import { Link, useSearchParams } from "react-router";
+import { api, investigationStatusLabel, monitoringStatusClass, monitoringStatusLabel, nursingPlanStatusClass, nursingPlanStatusLabel, visitStatusChips, visitStatusText, visitTypeLabel, waitMinutes, type CasePriority, type CatalogMedication, type CloseEncounterPreview, type CloseEncounterRequest, type CloseEncounterResult, type CloseResolutionAction, type DoctorAttentionItem, type DoctorAttentionReason, type DoctorAttentionUrgency, type DoctorCase, type DoctorCaseDetail, type DoctorCasePage, type DoctorCaseSummary, type DoctorMonitoringRecord, type DoctorMonitoringVisit, type GeneralSettings, type InvestigationPhase, type ManagementPlanRecord, type MedicalService, type MedicationOrder, type MonitoringStatus, type NursingPlanDetail, type ProcedureOrder, type TriageCategory, type User, type VisitCareStatus } from "../api";
 import { canAct } from "../access";
 import { useActiveClinic } from "../ClinicWorkspace";
 import { useToast } from "../toast";
-import { ConfirmDialog, Page, field, messageOf, primary, secondary, th } from "./ui";
+import { ConfirmDialog, Page, StatCard, StatGrid, field, messageOf, primary, secondary, th } from "./ui";
 import { emptyOrder, emptyProcedure, MedicationOrderDialog, ProcedureOrderDialog, reconcileProcedures, standaloneProcedures } from "./EncounterPage";
+import { ReferralFields } from "./ReferralFields";
 import { assessPressure, assessVital, AutomaticAssessment, DoctorReadingAssessment, parsePressure, PriorityChip, ReadingTimeline, trendText, VitalShell, type VitalCheck } from "./NurseDashboardPanels";
 
 const pageSize = 5;
@@ -83,6 +84,8 @@ export function DoctorCasesPage({ token, actor }: { token: string; actor: User }
   const [attentionMonitoring, setAttentionMonitoring] = useState<NursePatientRecord | null>(null);
   const [attentionOpen, setAttentionOpen] = useState(false);
   const [closeEncounterItem, setCloseEncounterItem] = useState<DoctorAttentionItem | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab: DashboardTab = searchParams.get("tab") === "monitoring" ? "monitoring" : "queue";
   const requestId = useRef(0);
   const seesAll = actor.type === "super-admin" || actor.type === "admin";
   const canOpenVisit = canAct(actor, "visit", "view");
@@ -176,11 +179,25 @@ export function DoctorCasesPage({ token, actor }: { token: string; actor: User }
       });
   }, [token, page, search, focus, clinicId, refreshKey]);
 
-  const nursePatients = groupNurseRecords(result.monitoring ?? []);
+  const nursePatients = groupNurseRecords(result.monitoring ?? [], result.monitoring_visits ?? []);
   const underObservation = nursePatients.filter((item) => item.monitoringStatus === "in_progress").length;
   const attentionItems = result.attention ?? [];
   const needsAttention = summary.needs_attention || attentionItems.length;
   const queueTotal = summary.waiting + summary.consultation_in_progress + summary.waiting_for_investigation + summary.closed;
+
+  const unviewedNurseRecords = nursePatients.filter((item) => unviewedSince(item)).length;
+
+  function chooseTab(next: DashboardTab) {
+    setSearchParams(
+      (current) => {
+        const params = new URLSearchParams(current);
+        if (next === "queue") params.delete("tab");
+        else params.set("tab", next);
+        return params;
+      },
+      { replace: true },
+    );
+  }
 
   function chooseFocus(next: CaseFocus) {
     setFocus((current) => (current === next ? "" : next));
@@ -207,19 +224,26 @@ export function DoctorCasesPage({ token, actor }: { token: string; actor: User }
       crumbs={[{ label: "Care" }, { label: "Doctor Dashboard" }]}
     >
       {error ? <p className="mb-4 text-sm text-danger">{error}</p> : null}
-      <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        <StatCard label="Patients today" value={summary.today} hint="Sent from triage today" tone="blue" active={focus === "today"} onClick={() => chooseFocus("today")} />
-        <StatCard label="To see now" value={summary.to_see_now} hint={`${summary.emergency} Emergency + ${summary.urgent} Urgent`} tone="rose" active={focus === "now"} onClick={() => chooseFocus("now")} />
-        <StatCard
-          label="Needs attention"
-          value={needsAttention}
-          hint={needsAttention > 0 ? "Open encounters needing you" : "No open attention items"}
-          tone="rose"
-          alert={needsAttention > 0}
-          onClick={() => setAttentionOpen(true)}
-        />
-        <StatCard label="Under observation" value={underObservation} hint="Currently monitored by nursing" tone="green" />
-        <StatCard label="Average waiting time" value={waitedLabel(summary.average_wait_minutes)} hint="Live average for waiting patients" tone="amber" />
+      <div className="mb-5">
+        <StatGrid>
+          <StatCard value={summary.today} title="Patients Today" subtitle="(Sent from triage today)" icon="people" tone="blue" loading={loading && !result.summary} active={focus === "today"} actionTitle="Show these patients" onClick={() => chooseFocus("today")} />
+          <StatCard
+            value={summary.to_see_now}
+            title="To See Now"
+            subtitle="(Emergency + Urgent waiting)"
+            icon="alert"
+            tone="rose"
+            loading={loading && !result.summary}
+            alert={summary.to_see_now > 0}
+            footer={`${summary.emergency} Emergency · ${summary.urgent} Urgent`}
+            active={focus === "now"}
+            actionTitle="Show these patients"
+            onClick={() => chooseFocus("now")}
+          />
+          <StatCard value={summary.results_ready} title="Results Ready" subtitle="(Investigations to review)" icon="results" tone="violet" loading={loading && !result.summary} active={focus === "results_ready"} actionTitle="Show these patients" onClick={() => chooseFocus("results_ready")} />
+          <StatCard value={underObservation} title="Under Observation" subtitle="(Monitored by nursing)" icon="monitor" tone="green" loading={loading && !result.summary} active={activeTab === "monitoring"} actionTitle="Open Patients Under Monitoring" onClick={() => chooseTab("monitoring")} />
+          <StatCard value={waitedLabel(summary.average_wait_minutes)} title="Average Waiting Time" subtitle="(Live, patients waiting for you)" icon="clock" tone="amber" loading={loading && !result.summary} />
+        </StatGrid>
       </div>
       <AttentionLauncher count={needsAttention} onOpen={() => setAttentionOpen(true)} />
       <AttentionDialog
@@ -241,6 +265,7 @@ export function DoctorCasesPage({ token, actor }: { token: string; actor: User }
         <CloseEncounterWizard
           item={closeEncounterItem}
           token={token}
+          canCreateHospital={canAct(actor, "hospital", "create")}
           onClose={() => setCloseEncounterItem(null)}
           onCompleted={() => {
             setCloseEncounterItem(null);
@@ -249,33 +274,63 @@ export function DoctorCasesPage({ token, actor }: { token: string; actor: User }
         />
       ) : null}
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
-        <div className="grid gap-4">
-          <section className="rounded-2xl border border-line bg-surface shadow-card">
+        <section className="min-w-0 rounded-2xl border border-line bg-surface shadow-card">
+          <div className="overflow-x-auto border-b border-line" role="tablist" aria-label="Doctor Dashboard lists">
+            <div className="flex min-w-max gap-1 px-2">
+              <DashboardTabButton
+                id="queue"
+                label="Patient Queue"
+                count={queueTotal}
+                selected={activeTab === "queue"}
+                tone="border-blue text-blue"
+                countTone="bg-blue text-white"
+                onSelect={chooseTab}
+              />
+              <DashboardTabButton
+                id="monitoring"
+                label="Patients Under Monitoring & Nursing Care"
+                shortLabel="Monitoring & Care"
+                count={nursePatients.length}
+                selected={activeTab === "monitoring"}
+                tone="border-success text-success"
+                countTone={unviewedNurseRecords > 0 ? "bg-warning text-white" : "bg-success-soft text-success"}
+                alert={unviewedNurseRecords > 0 ? `${unviewedNurseRecords} unviewed nurse record${unviewedNurseRecords === 1 ? "" : "s"}` : undefined}
+                onSelect={chooseTab}
+              />
+            </div>
+          </div>
+          <div id="doctor-tab-panel-queue" role="tabpanel" aria-labelledby="doctor-tab-queue" hidden={activeTab !== "queue"}>
             <div className="border-b border-line-soft p-4 sm:p-5">
               <div className="flex flex-wrap items-end justify-between gap-3">
-                <div>
-                  <h2 className="text-base font-semibold text-ink">Patient Queue ({result.total})</h2>
-                  <p className="mt-0.5 text-sm text-muted">Waiting to see the doctor, investigation phases, and nursing-care visits.</p>
-                </div>
+                <p className="w-full text-sm text-muted">Waiting to see the doctor, investigation phases, and nursing-care visits.</p>
                 <label className="relative block w-full max-w-sm">
                   <span className="sr-only">Search queue</span>
                   <input className={field} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by name, MRN, or hotel" />
                 </label>
               </div>
-              <div className="mt-4 flex flex-wrap gap-2">
-                <QueueChip label="All" count={queueTotal} active={focus === ""} onClick={() => chooseFocus("")} />
-                <QueueChip label="To see now" count={summary.to_see_now} active={focus === "now"} onClick={() => chooseFocus("now")} dot="bg-danger" />
-                <QueueChip label="Emergency" count={summary.emergency} active={focus === "emergency"} onClick={() => chooseFocus("emergency")} dot="bg-danger" />
-                <QueueChip label="Urgent" count={summary.urgent} active={focus === "urgent"} onClick={() => chooseFocus("urgent")} dot="bg-warning" />
-                <QueueChip label="Stable" count={summary.normal} active={focus === "normal"} onClick={() => chooseFocus("normal")} dot="bg-success" />
-                <QueueChip label="Waiting for Doctor" count={summary.waiting} active={focus === "waiting"} onClick={() => chooseFocus("waiting")} dot="bg-blue" />
-                <QueueChip label="Consultation In Progress" count={summary.consultation_in_progress} active={focus === "consultation_in_progress"} onClick={() => chooseFocus("consultation_in_progress")} dot="bg-warning" />
-                <QueueChip label="Waiting for Sample Collection" count={summary.awaiting_collection} active={focus === "awaiting_collection"} onClick={() => chooseFocus("awaiting_collection")} dot="bg-warning" />
-                <QueueChip label="Sample Collected" count={summary.collected} active={focus === "collected"} onClick={() => chooseFocus("collected")} dot="bg-blue" />
-                <QueueChip label="Sent to Lab" count={summary.at_lab} active={focus === "at_lab"} onClick={() => chooseFocus("at_lab")} dot="bg-blue" />
-                <QueueChip label="Results Ready" count={summary.results_ready} active={focus === "results_ready"} onClick={() => chooseFocus("results_ready")} dot="bg-success" />
-                <QueueChip label="Under Nursing Care" count={summary.under_nursing_care} active={focus === "under_nursing_care"} onClick={() => chooseFocus("under_nursing_care")} dot="bg-success" />
-                <QueueChip label="Encounter Complete" count={summary.encounter_complete} active={focus === "encounter_complete"} onClick={() => chooseFocus("encounter_complete")} dot="bg-success" />
+              <div className="@container mt-4">
+              <div className="flex flex-wrap items-stretch gap-x-4 gap-y-3">
+                <QueueFilterGroup>
+                  <QueueChip label="All" count={queueTotal} active={focus === ""} onClick={() => chooseFocus("")} />
+                  <QueueChip label="To See Now" count={summary.to_see_now} active={focus === "now"} onClick={() => chooseFocus("now")} dot="bg-danger" />
+                </QueueFilterGroup>
+                <QueueFilterDivider />
+                <QueueFilterGroup title="Triage Priority">
+                  <QueueChip label="Emergency" count={summary.emergency} active={focus === "emergency"} onClick={() => chooseFocus("emergency")} dot="bg-danger" />
+                  <QueueChip label="Urgent" count={summary.urgent} active={focus === "urgent"} onClick={() => chooseFocus("urgent")} dot="bg-warning" />
+                  <QueueChip label="Stable" count={summary.normal} active={focus === "normal"} onClick={() => chooseFocus("normal")} dot="bg-success" />
+                </QueueFilterGroup>
+                <QueueFilterGroup title="Workflow Status" wide>
+                  <StatusPill label="Waiting for Doctor" count={summary.waiting} active={focus === "waiting"} onClick={() => chooseFocus("waiting")} dot="bg-blue" tint="bg-blue/10" />
+                  <StatusPill label="In Consultation" count={summary.consultation_in_progress} active={focus === "consultation_in_progress"} onClick={() => chooseFocus("consultation_in_progress")} dot="bg-blue" tint="bg-blue/10" />
+                  <StatusPill label="Waiting for Sample Collection" count={summary.awaiting_collection} active={focus === "awaiting_collection"} onClick={() => chooseFocus("awaiting_collection")} dot="bg-warning" tint="bg-warning-soft" />
+                  <StatusPill label="Sample Collected" count={summary.collected} active={focus === "collected"} onClick={() => chooseFocus("collected")} dot="bg-warning" tint="bg-warning-soft" />
+                  <StatusPill label="Sent to Lab" count={summary.at_lab} active={focus === "at_lab"} onClick={() => chooseFocus("at_lab")} dot="bg-warning" tint="bg-warning-soft" />
+                  <StatusPill label="Results Ready" count={summary.results_ready} active={focus === "results_ready"} onClick={() => chooseFocus("results_ready")} dot="bg-[#7c3aed]" tint="bg-[#7c3aed]/10" />
+                  <StatusPill label="Under Nursing Care" count={summary.under_nursing_care} active={focus === "under_nursing_care"} onClick={() => chooseFocus("under_nursing_care")} dot="bg-success" tint="bg-success-soft" />
+                  <StatusPill label="Encounter Complete" count={summary.encounter_complete} active={focus === "encounter_complete"} onClick={() => chooseFocus("encounter_complete")} dot="bg-success" tint="bg-success-soft" />
+                </QueueFilterGroup>
+              </div>
               </div>
             </div>
             <div className="max-h-[min(32rem,55vh)] overflow-auto">
@@ -314,7 +369,7 @@ export function DoctorCasesPage({ token, actor }: { token: string; actor: User }
                             </button>
                           </td>
                           <td className="px-4 py-3 font-mono text-xs text-muted-strong">{row.patient_mrn}</td>
-                          <td className="px-4 py-3"><VisitTypeBox type={row.visit_type} /></td>
+                          <td className="px-4 py-3"><VisitTypeBox type={row.visit_type} service={row.professional_service_name} code={row.professional_service_code} /></td>
                           <td className="px-4 py-3"><CategoryPill category={row.triage_category} /></td>
                           <td className="px-4 py-3"><QueueStatus status={row.status} monitoring={row.monitoring_status} phase={row.investigation_phase} /></td>
                           <td className={`px-4 py-3 font-semibold tabular-nums ${waitTone(timing.elapsed, target)}`}>{waitMinutesLabel(timing.elapsed)}</td>
@@ -347,9 +402,11 @@ export function DoctorCasesPage({ token, actor }: { token: string; actor: User }
                 <button type="button" className={`${secondary} px-2.5 py-1.5 text-xs disabled:opacity-50`} disabled={loading || result.page >= pages} onClick={() => setPage((current) => current + 1)}>Next</button>
               </div>
             </div>
-          </section>
-          <NurseRecordsPanel patients={nursePatients} now={now} token={token} onChanged={() => setRefreshKey((value) => value + 1)} />
-        </div>
+          </div>
+          <div id="doctor-tab-panel-monitoring" role="tabpanel" aria-labelledby="doctor-tab-monitoring" hidden={activeTab !== "monitoring"}>
+            <NurseRecordsPanel patients={nursePatients} now={now} token={token} onChanged={() => setRefreshKey((value) => value + 1)} />
+          </div>
+        </section>
         <AnalyticsRail summary={summary} nursePatients={nursePatients} underObservation={underObservation} />
       </div>
       {attentionMonitoring ? (
@@ -429,7 +486,15 @@ function encounterActionClass(tone: "start" | "resume" | "view") {
   return "inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-blue px-3 text-sm font-semibold text-white transition hover:bg-blue-strong";
 }
 
-function VisitTypeBox({ type }: { type?: DoctorCase["visit_type"] }) {
+/** Visit Type = the clinic service picked on the visit form; older visits without one show New / Follow-up. */
+function VisitTypeBox({ type, service, code }: { type?: DoctorCase["visit_type"]; service?: string | null; code?: string | null }) {
+  if (service) {
+    return (
+      <span className="inline-flex max-w-52 rounded-lg bg-panel px-2.5 py-1 text-xs font-semibold leading-4 text-blue" title={code ? `${service} · ${code}` : service}>
+        {service}
+      </span>
+    );
+  }
   const tone = type === "follow-up"
     ? "bg-warning-soft text-warning"
     : type === "new"
@@ -601,7 +666,12 @@ function CasePanel({
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
                 <CategoryPill category={chart.triage_category} />
                 <QueueStatus status={chart.status} monitoring={chart.monitoring_status} phase={phase} />
-                <VisitTypeBox type={chart.visit_type} />
+                <VisitTypeBox type={chart.visit_type} service={chart.professional_service_name} code={chart.professional_service_code} />
+                {detail?.referred_hospital_name ? (
+                  <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-700" title={detail.referral_note || undefined}>
+                    Referred to {detail.referred_hospital_name}
+                  </span>
+                ) : null}
                 {row?.monitoring_status === "completed" || row?.monitoring_status === "in_progress" ? (
                   <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${monitoringStatusClass(row.monitoring_status)}`}>
                     {row.monitoring_status === "completed" ? "Monitoring completed" : "Monitoring in progress"}
@@ -683,18 +753,22 @@ type NursePatientRecord = {
   monitoringStatus: MonitoringStatus;
   monitoringStartedAt: string | null;
   chiefComplaint: string | null;
-  latest: DoctorMonitoringRecord;
+  /** Latest reading's priority, or the encounter's priority before the first reading. */
+  priority: CasePriority | null;
+  /** When the latest reading was saved; null until the nurse records the first one. */
+  lastRecordedAt: string | null;
+  latest: DoctorMonitoringRecord | null;
   records: DoctorMonitoringRecord[];
 };
 
-function groupNurseRecords(records: DoctorMonitoringRecord[]): NursePatientRecord[] {
+function groupNurseRecords(records: DoctorMonitoringRecord[], awaitingFirstReading: DoctorMonitoringVisit[] = []): NursePatientRecord[] {
   const grouped = new Map<string, DoctorMonitoringRecord[]>();
   for (const record of records) {
     const list = grouped.get(record.visit_id) ?? [];
     list.push(record);
     grouped.set(record.visit_id, list);
   }
-  return [...grouped.values()].map((list) => {
+  return [...grouped.values()].map((list): NursePatientRecord => {
     const sorted = [...list].sort((left, right) => new Date(right.recorded_at ?? 0).getTime() - new Date(left.recorded_at ?? 0).getTime());
     const latest = sorted[0];
     return {
@@ -707,16 +781,38 @@ function groupNurseRecords(records: DoctorMonitoringRecord[]): NursePatientRecor
       monitoringStatus: latest.monitoring_status,
       monitoringStartedAt: latest.monitoring_started_at ?? null,
       chiefComplaint: latest.chief_complaint ?? null,
+      priority: latest.case_priority ?? null,
+      lastRecordedAt: latest.recorded_at ?? null,
       latest,
       records: sorted,
     };
-  }).sort((left, right) => {
+  }).concat(
+    awaitingFirstReading
+      .filter((visit) => !grouped.has(visit.visit_id))
+      .map((visit): NursePatientRecord => ({
+        visitId: visit.visit_id,
+        patientId: visit.patient_id,
+        patientName: visit.patient_name,
+        patientMrn: visit.patient_mrn,
+        hotelRoomNo: visit.hotel_room_no,
+        hotelName: visit.hotel_name,
+        monitoringStatus: visit.monitoring_status,
+        monitoringStartedAt: visit.monitoring_started_at,
+        chiefComplaint: visit.chief_complaint,
+        priority: visit.case_priority,
+        lastRecordedAt: null,
+        latest: null,
+        records: [],
+      })),
+  ).sort((left, right) => {
     const leftWaiting = unviewedSince(left);
     const rightWaiting = unviewedSince(right);
     if (leftWaiting && !rightWaiting) return -1;
     if (!leftWaiting && rightWaiting) return 1;
     if (leftWaiting && rightWaiting) return new Date(leftWaiting).getTime() - new Date(rightWaiting).getTime();
-    return new Date(right.latest.recorded_at ?? 0).getTime() - new Date(left.latest.recorded_at ?? 0).getTime();
+    const leftAt = left.lastRecordedAt ?? left.monitoringStartedAt;
+    const rightAt = right.lastRecordedAt ?? right.monitoringStartedAt;
+    return new Date(rightAt ?? 0).getTime() - new Date(leftAt ?? 0).getTime();
   });
 }
 
@@ -994,11 +1090,13 @@ type ResolutionChoice = { action: CloseResolutionAction; reason: string };
 function CloseEncounterWizard({
   item,
   token,
+  canCreateHospital,
   onClose,
   onCompleted,
 }: {
   item: DoctorAttentionItem;
   token: string;
+  canCreateHospital: boolean;
   onClose: () => void;
   onCompleted: () => void;
 }) {
@@ -1006,6 +1104,9 @@ function CloseEncounterWizard({
   const [step, setStep] = useState<CloseWizardStep>("outcome");
   const [outcome, setOutcome] = useState<"complete" | "refer" | null>(null);
   const [referralNote, setReferralNote] = useState("");
+  const [referralHospitalId, setReferralHospitalId] = useState("");
+  const [referralHospitalName, setReferralHospitalName] = useState("");
+  const [referralErrors, setReferralErrors] = useState<{ hospital?: string; reason?: string }>({});
   const [preview, setPreview] = useState<CloseEncounterPreview | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -1095,11 +1196,17 @@ function CloseEncounterWizard({
     setStep(hasBlockers ? "blockers" : "confirm");
   }
 
+  function referralValid() {
+    const next = {
+      hospital: referralHospitalId ? undefined : "Choose the hospital the patient is referred to.",
+      reason: referralNote.trim() ? undefined : "Enter the reason for the referral.",
+    };
+    setReferralErrors(next);
+    return !next.hospital && !next.reason;
+  }
+
   function goNextFromReferral() {
-    if (!referralNote.trim()) {
-      setSubmitError("Enter a hospital referral note");
-      return;
-    }
+    if (!referralValid()) return;
     setSubmitError(null);
     setStep(hasBlockers ? "blockers" : "confirm");
   }
@@ -1115,8 +1222,8 @@ function CloseEncounterWizard({
 
   async function submitClose() {
     if (!outcome || !preview) return;
-    if (outcome === "refer" && !referralNote.trim()) {
-      setSubmitError("Enter a hospital referral note");
+    if (outcome === "refer" && !referralValid()) {
+      setStep("referral");
       return;
     }
     if (hasBlockers && !blockersValid()) {
@@ -1126,6 +1233,7 @@ function CloseEncounterWizard({
     const body: CloseEncounterRequest = {
       outcome,
       referral_note: outcome === "refer" ? referralNote.trim() : "",
+      referred_hospital_id: outcome === "refer" ? referralHospitalId : null,
       plan_resolutions: preview.plans.flatMap((plan) => {
         if (plan.allowed_actions.length === 0) return [];
         const resolution = planResolutions[plan.position];
@@ -1158,7 +1266,7 @@ function CloseEncounterWizard({
       toast.success(
         result.status === "referred" ? "Referred to hospital" : "Encounter completed",
         result.status === "referred"
-          ? `${item.patient_name} was referred.`
+          ? `${item.patient_name} was referred to ${referralHospitalName || "the hospital"}.`
           : `${item.patient_name} is now Encounter Complete.`,
       );
       onCompleted();
@@ -1172,7 +1280,7 @@ function CloseEncounterWizard({
   const stepTitle = step === "outcome"
     ? "Choose outcome"
     : step === "referral"
-      ? "Referral note"
+      ? "Referral"
       : step === "blockers"
         ? "Resolve open items"
         : "Confirm close";
@@ -1229,22 +1337,28 @@ function CloseEncounterWizard({
                 onClick={() => goNextFromOutcome("refer")}
               >
                 <span className="block text-sm font-semibold text-ink">Refer to a hospital</span>
-                <span className="mt-1 block text-xs text-muted">Close the visit as Referred with a hospital / reason note.</span>
+                <span className="mt-1 block text-xs text-muted">Pick the hospital and give the reason. The visit closes as Referred.</span>
               </button>
             </div>
           ) : step === "referral" ? (
-            <div className="grid gap-3">
-              <label className="grid gap-1.5">
-                <span className="text-sm font-semibold text-ink">Hospital / referral reason</span>
-                <textarea
-                  className={`${field} min-h-[7rem]`}
-                  value={referralNote}
-                  onChange={(event) => setReferralNote(event.target.value)}
-                  placeholder="Hospital name and reason for referral"
-                  maxLength={1000}
-                />
-              </label>
-            </div>
+            <ReferralFields
+              token={token}
+              canCreateHospital={canCreateHospital}
+              hospitalId={referralHospitalId}
+              reason={referralNote}
+              hospitalError={referralErrors.hospital}
+              reasonError={referralErrors.reason}
+              disabled={submitting}
+              onHospitalChange={(value, hospital) => {
+                setReferralHospitalId(value);
+                setReferralHospitalName(hospital?.name ?? "");
+                setReferralErrors((current) => ({ ...current, hospital: undefined }));
+              }}
+              onReasonChange={(value) => {
+                setReferralNote(value);
+                setReferralErrors((current) => ({ ...current, reason: undefined }));
+              }}
+            />
           ) : step === "blockers" && preview ? (
             <div className="grid gap-5">
               {preview.plans.length > 0 ? (
@@ -1307,7 +1421,7 @@ function CloseEncounterWizard({
               <div className="rounded-xl border border-line bg-surface-2 px-3 py-3">
                 <p className="text-xs font-semibold uppercase tracking-wide text-muted-strong">Outcome</p>
                 <p className="mt-1 font-semibold text-ink">
-                  {outcome === "refer" ? "Refer to a hospital" : "Complete Encounter"}
+                  {outcome === "refer" ? `Refer to ${referralHospitalName || "a hospital"}` : "Complete Encounter"}
                 </p>
                 {outcome === "refer" ? (
                   <p className="mt-1 whitespace-pre-wrap text-muted-strong">{referralNote.trim()}</p>
@@ -1486,7 +1600,7 @@ function NurseRecordsPanel({ patients, now, token, onChanged }: { patients: Nurs
   const [viewing, setViewing] = useState<NursePatientRecord | null>(null);
   const needle = query.trim().toLowerCase();
   const visible = patients.filter((item) => {
-    if (focus && item.latest.case_priority !== focus) return false;
+    if (focus && item.priority !== focus) return false;
     if (!needle) return true;
     const place = [item.patientName, item.patientMrn, item.hotelRoomNo, item.hotelName, item.chiefComplaint].filter(Boolean).join(" ").toLowerCase();
     return place.includes(needle);
@@ -1498,9 +1612,9 @@ function NurseRecordsPanel({ patients, now, token, onChanged }: { patients: Nurs
   const paged = visible.slice((safePage - 1) * monitoringPageSize, safePage * monitoringPageSize);
   const counts = {
     all: patients.length,
-    stable: patients.filter((item) => item.latest.case_priority === "stable").length,
-    urgent: patients.filter((item) => item.latest.case_priority === "urgent").length,
-    emergency: patients.filter((item) => item.latest.case_priority === "emergency").length,
+    stable: patients.filter((item) => item.priority === "stable").length,
+    urgent: patients.filter((item) => item.priority === "urgent").length,
+    emergency: patients.filter((item) => item.priority === "emergency").length,
   };
 
   function openNurseRecord(item: NursePatientRecord) {
@@ -1512,13 +1626,10 @@ function NurseRecordsPanel({ patients, now, token, onChanged }: { patients: Nurs
   }
 
   return (
-    <section className="rounded-2xl border border-line bg-surface shadow-card">
+    <div>
       <div className="border-b border-line-soft p-4 sm:p-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="text-base font-semibold text-ink">Patients Under Monitoring & Nursing Care</h2>
-            <p className="mt-0.5 text-sm text-muted">Active nursing observations for your assigned patients.</p>
-          </div>
+          <p className="w-full text-sm text-muted">Active nursing observations for your assigned patients.</p>
           <label className="relative block w-full max-w-sm">
             <span className="sr-only">Search monitoring</span>
             <input
@@ -1557,7 +1668,7 @@ function NurseRecordsPanel({ patients, now, token, onChanged }: { patients: Nurs
             <tbody>
               {paged.map((item) => {
                 const waitingSince = unviewedSince(item);
-                const startAt = item.monitoringStartedAt ?? item.latest.recorded_at;
+                const startAt = item.monitoringStartedAt ?? item.lastRecordedAt;
                 const durationMs = startAt ? Math.max(0, now - new Date(startAt).getTime()) : null;
                 return (
                   <tr key={item.visitId} className={waitingSince ? "border-t border-warning-line bg-warning-soft" : "border-t border-line-soft"}>
@@ -1576,14 +1687,17 @@ function NurseRecordsPanel({ patients, now, token, onChanged }: { patients: Nurs
                       ) : null}
                     </td>
                     <td className="px-4 py-3 text-sm text-ink">
-                      <span className="line-clamp-2">{item.chiefComplaint?.trim() || item.latest.notes.trim() || "—"}</span>
+                      <span className="line-clamp-2">{item.chiefComplaint?.trim() || item.latest?.notes.trim() || "—"}</span>
                     </td>
                     <td className="px-4 py-3 text-xs text-muted-strong">{startAt ? formatWhen(startAt) : "—"}</td>
                     <td className="px-4 py-3 font-semibold tabular-nums text-ink">{durationMs == null ? "—" : waitMinutesLabel(durationMs)}</td>
                     <td className="px-4 py-3">
                       <div className="flex flex-col items-start gap-1.5">
                         <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${monitoringStatusClass(item.monitoringStatus)}`}>{monitoringStatusLabel(item.monitoringStatus)}</span>
-                        <PriorityChip priority={item.latest.case_priority} />
+                        <PriorityChip priority={item.priority} />
+                        {item.records.length === 0 ? (
+                          <span className="inline-flex whitespace-nowrap rounded-full border border-dashed border-line-strong px-2.5 py-1 text-xs font-semibold text-muted-strong">No readings yet</span>
+                        ) : null}
                       </div>
                     </td>
                     <td className="px-4 py-3">
@@ -1607,7 +1721,63 @@ function NurseRecordsPanel({ patients, now, token, onChanged }: { patients: Nurs
         </div>
       </div>
       {viewing ? <MonitoringAssessmentDialog token={token} patient={viewing} now={now} onClose={() => setViewing(null)} onChanged={onChanged} /> : null}
-    </section>
+    </div>
+  );
+}
+
+type DashboardTab = "queue" | "monitoring";
+
+function DashboardTabButton({
+  id,
+  label,
+  shortLabel,
+  count,
+  selected,
+  tone,
+  countTone,
+  alert,
+  onSelect,
+}: {
+  id: DashboardTab;
+  label: string;
+  shortLabel?: string;
+  count: number;
+  selected: boolean;
+  tone: string;
+  countTone: string;
+  alert?: string;
+  onSelect: (tab: DashboardTab) => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="tab"
+      id={`doctor-tab-${id}`}
+      aria-selected={selected}
+      aria-controls={`doctor-tab-panel-${id}`}
+      title={alert}
+      className={`inline-flex items-center gap-2 whitespace-nowrap border-b-2 px-3 py-3 text-sm font-semibold transition-colors ${selected ? tone : "border-transparent text-muted-strong hover:text-ink"}`}
+      onClick={() => onSelect(id)}
+    >
+      {shortLabel ? (
+        <>
+          <span className="sm:hidden">{shortLabel}</span>
+          <span className="hidden sm:inline">{label}</span>
+        </>
+      ) : (
+        label
+      )}
+      <span className={`relative min-w-6 rounded-full px-2 py-0.5 text-center text-xs font-bold tabular-nums ${countTone}`}>
+        {count}
+        {alert ? (
+          <span className="absolute -right-1 -top-1 flex h-2.5 w-2.5" aria-hidden="true">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-warning opacity-75" />
+            <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-warning ring-2 ring-surface" />
+          </span>
+        ) : null}
+      </span>
+      {alert ? <span className="sr-only">{alert}</span> : null}
+    </button>
   );
 }
 
@@ -1636,9 +1806,9 @@ function AnalyticsRail({
   ];
   const workflowMax = Math.max(1, ...workflow.map((item) => item.count));
   const nursing = {
-    stable: nursePatients.filter((item) => item.latest.case_priority === "stable").length,
-    urgent: nursePatients.filter((item) => item.latest.case_priority === "urgent").length,
-    emergency: nursePatients.filter((item) => item.latest.case_priority === "emergency").length,
+    stable: nursePatients.filter((item) => item.priority === "stable").length,
+    urgent: nursePatients.filter((item) => item.priority === "urgent").length,
+    emergency: nursePatients.filter((item) => item.priority === "emergency").length,
   };
   const overview = [
     { label: "Patients today", count: summary.today },
@@ -2108,7 +2278,7 @@ function MonitoringAssessmentDialog({
             <div className="flex shrink-0 items-start gap-2">
               <div className="flex flex-col items-end gap-1.5">
                 <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${monitoringStatusClass(monitoringStatus)}`}>{monitoringStatusLabel(monitoringStatus)}</span>
-                <PriorityChip priority={latest?.case_priority} />
+                <PriorityChip priority={latest?.case_priority ?? patient.priority} />
               </div>
               <button type="button" className="grid h-9 w-9 place-items-center rounded-lg text-xl leading-none text-muted hover:bg-surface-2 hover:text-ink" aria-label="Close" onClick={onClose}>×</button>
             </div>
@@ -2154,8 +2324,9 @@ function MonitoringAssessmentDialog({
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h3 className="text-sm font-semibold text-ink">Latest vital signs</h3>
                 <p className="text-xs text-muted">
-                  Recorded {agoLabel(latest?.recorded_at ?? null, now)} by {latest?.recorded_by_name?.trim() || "Nurse"}
-                  {previous?.recorded_at ? ` · compared with ${formatWhen(previous.recorded_at)}` : ""}
+                  {latest
+                    ? <>Recorded {agoLabel(latest.recorded_at ?? null, now)} by {latest.recorded_by_name?.trim() || "Nurse"}{previous?.recorded_at ? ` · compared with ${formatWhen(previous.recorded_at)}` : ""}</>
+                    : "Waiting for the nurse's first reading"}
                 </p>
               </div>
               <div className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
@@ -2772,39 +2943,34 @@ function listText(items: string[]) {
   return names.length ? names.join(", ") : null;
 }
 
-function StatCard({
-  label: title,
-  value,
-  hint,
-  tone,
-  active = false,
-  alert = false,
-  onClick,
-}: {
-  label: string;
-  value: number | string;
-  hint: string;
-  tone: "blue" | "rose" | "amber" | "green";
-  active?: boolean;
-  alert?: boolean;
-  onClick?: () => void;
-}) {
-  const toneClass = tone === "rose" ? "bg-danger-soft text-danger" : tone === "amber" ? "bg-warning-soft text-warning" : tone === "green" ? "bg-success-soft text-success" : "bg-panel text-blue";
-  const body = (
-    <>
-      <span className={`grid h-10 w-10 place-items-center rounded-full ${toneClass}`} aria-hidden="true">
-        {tone === "amber" ? <ClockIcon /> : tone === "rose" ? <AlertIcon /> : <PeopleIcon />}
-      </span>
-      <span className="min-w-0">
-        <span className="block text-xs font-semibold text-muted">{title}</span>
-        <span className={`mt-0.5 block text-2xl font-bold tracking-tight ${alert ? "text-danger" : "text-ink"}`}>{value}</span>
-        <span className={`mt-0.5 block text-xs ${alert ? "text-danger" : "text-muted"}`}>{hint}</span>
-      </span>
-    </>
+/** One labelled set of queue filters; an untitled group keeps a blank heading row so chips line up. */
+function QueueFilterGroup({ title, wide, children }: { title?: string; wide?: boolean; children: ReactNode }) {
+  return (
+    <div className={`flex min-w-0 flex-col gap-2 ${wide ? "basis-full border-t border-line-soft pt-3" : ""}`} role="group" aria-label={title ?? "Quick views"}>
+      <p className={`text-xs font-semibold text-muted-strong ${title ? "" : "hidden @3xl:block @3xl:invisible"}`} aria-hidden={title ? undefined : true}>{title ?? "Quick views"}</p>
+      <div className="flex flex-wrap gap-2">{children}</div>
+    </div>
   );
-  const className = `flex items-center gap-3 rounded-2xl border bg-surface px-4 py-4 text-left shadow-card ${onClick ? "transition hover:border-panel-strong" : ""} ${active ? "border-blue" : "border-line"}`;
-  if (!onClick) return <div className={className}>{body}</div>;
-  return <button type="button" className={className} onClick={onClick}>{body}</button>;
+}
+
+function QueueFilterDivider() {
+  return <span className="hidden w-px self-stretch bg-line @3xl:block" aria-hidden="true" />;
+}
+
+/** Workflow status filter: a soft, rounded pill (lighter than the priority chips). */
+function StatusPill({ label: title, count, active, dot, tint, onClick }: { label: string; count: number; active: boolean; dot: string; tint: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${active ? "border-blue bg-blue text-white" : `border-transparent ${tint} text-ink hover:border-line-strong`}`}
+    >
+      <span className={`h-2 w-2 rounded-full ${active ? "bg-white" : dot}`} aria-hidden="true" />
+      {title}
+      <span className={active ? "text-white/80" : "text-muted-strong"}>({count})</span>
+    </button>
+  );
 }
 
 function QueueChip({
@@ -2876,37 +3042,12 @@ function waitedLabel(minutes: number) {
   if (minutes < 60) return `${minutes} min`;
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
+  if (hours >= 24) {
+    const days = Math.floor(hours / 24);
+    const leftHours = hours % 24;
+    return leftHours === 0 ? `${days}d` : `${days}d ${leftHours}h`;
+  }
   return rest === 0 ? `${hours}h` : `${hours}h ${rest}m`;
-}
-
-function PeopleIcon() {
-  return (
-    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="9" cy="8" r="3" />
-      <path d="M3.5 19a5.5 5.5 0 0 1 11 0" />
-      <circle cx="17" cy="9" r="2.2" />
-      <path d="M16 14.2a4.5 4.5 0 0 1 4.5 4.3" />
-    </svg>
-  );
-}
-
-function AlertIcon() {
-  return (
-    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="12" r="8" />
-      <path d="M12 8v5" />
-      <path d="M12 16h.01" />
-    </svg>
-  );
-}
-
-function ClockIcon() {
-  return (
-    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="12" r="8" />
-      <path d="M12 8v4.5l3 2" />
-    </svg>
-  );
 }
 
 function formatWhen(value: string) {

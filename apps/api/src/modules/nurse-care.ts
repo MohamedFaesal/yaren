@@ -7,6 +7,7 @@ import { investigationPhaseSql, listVisitInvestigations } from "../investigation
 import { can, canList, loadAccess, workspaceClinicOptionsWhere } from "../permissions.js";
 import { changed, noteActivity } from "./activity.js";
 import { loadSavedEncounter } from "./encounters.js";
+import { assertReferralHospital } from "./hospitals.js";
 
 type Db = pg.Pool | pg.PoolClient;
 
@@ -39,6 +40,7 @@ const closeResolutionAction = z.enum(["complete", "cancel"]);
 const closeEncounterSchema = z.object({
   outcome: z.enum(["complete", "refer"]),
   referral_note: z.string().trim().max(1000).optional().transform((value) => value ?? ""),
+  referred_hospital_id: z.string().uuid().nullable().optional(),
   plan_resolutions: z.array(z.object({
     position: z.number().int().min(1),
     action: closeResolutionAction,
@@ -1106,9 +1108,15 @@ export function registerNurseCare(app: FastifyInstance, pool: pg.Pool) {
       throw new ApplicationError(422, "invalid_status", "This encounter cannot be closed from attention");
     }
     const body = parse(closeEncounterSchema, request.body ?? {});
-    if (body.outcome === "refer" && !body.referral_note.trim()) {
-      throw new ApplicationError(422, "referral_required", "Enter a hospital referral note");
+    if (body.outcome === "refer" && !body.referred_hospital_id) {
+      throw new ApplicationError(422, "referral_required", "Choose the hospital the patient is referred to");
     }
+    if (body.outcome === "refer" && !body.referral_note.trim()) {
+      throw new ApplicationError(422, "referral_required", "Enter the reason for the referral");
+    }
+    const hospital = body.outcome === "refer" && body.referred_hospital_id
+      ? await assertReferralHospital(pool, body.referred_hospital_id)
+      : null;
     const preview = await buildCloseEncounterPreview(pool, visit);
     validateCloseEncounterResolutions(preview, body);
 
@@ -1205,19 +1213,21 @@ export function registerNurseCare(app: FastifyInstance, pool: pg.Pool) {
         `UPDATE patient_visits
          SET status = $2,
              referral_note = CASE WHEN $2 = 'referred' THEN $3 ELSE referral_note END,
+             referred_hospital_id = CASE WHEN $2 = 'referred' THEN $4::uuid ELSE referred_hospital_id END,
+             referred_at = CASE WHEN $2 = 'referred' THEN now() ELSE referred_at END,
              status_changed_at = now(),
              updated_at = now()
          WHERE id = $1
            AND deleted_at IS NULL
            AND status IN ('to_doctor', 'consultation_in_progress', 'waiting_for_investigation', 'under_nursing_care')
          RETURNING id`,
-        [visitId, nextStatus, body.referral_note],
+        [visitId, nextStatus, body.referral_note, hospital?.id ?? null],
       );
       if (!updated.rows[0]) throw new ApplicationError(422, "invalid_status", "This encounter can no longer be closed");
       await client.query(
         `INSERT INTO patient_visit_status_history (visit_id, from_status, to_status, changed_by, note)
          VALUES ($1, $2, $3, $4, $5)`,
-        [visitId, visit.status, nextStatus, request.user.sub, nextLabel],
+        [visitId, visit.status, nextStatus, request.user.sub, hospital ? `Referred to ${hospital.name}` : nextLabel],
       );
       await client.query("COMMIT");
     } catch (error) {
@@ -1231,11 +1241,12 @@ export function registerNurseCare(app: FastifyInstance, pool: pg.Pool) {
       entity: "patient",
       entityId: visit.patient_id,
       summary: body.outcome === "refer"
-        ? `Referred ${visit.patient_name} to hospital`
+        ? `Referred ${visit.patient_name} to ${hospital?.name ?? "hospital"}`
         : `Completed the encounter for ${visit.patient_name}`,
       changes: [
         changed("Status", careStatusLabel(visit.status), nextLabel),
-        body.outcome === "refer" ? changed("Referral note", null, body.referral_note) : null,
+        hospital ? changed("Referred to", null, hospital.name) : null,
+        body.outcome === "refer" ? changed("Referral reason", null, body.referral_note) : null,
       ].filter((item) => item !== null),
     });
     return { ok: true, status: nextStatus as "encounter_complete" | "referred" };
