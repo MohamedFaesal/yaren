@@ -16,12 +16,14 @@
     "@yaren/database": "workspace:*",
     "@yaren/shared-kernel": "workspace:*",
     "fastify": "5.12.5",
+    "pdfkit": "0.17.2",
     "pg": "8.23.0",
     "tsx": "catalog:",
     "zod": "4.6.5"
   },
   "devDependencies": {
     "@types/node": "26.6.2",
+    "@types/pdfkit": "^0.17.7",
     "@types/pg": "8.23.1",
     "typescript": "catalog:"
   }

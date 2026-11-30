@@ -118,9 +118,38 @@ export type InvoicePaymentStatus = "draft" | "unpaid" | "partially_paid" | "paid
 
 export type ExchangeRate = { currency: "USD" | "EGP" | "GBP"; rate: number; source: string; created_at: string; set_by_name: string | null };
 
+export type InvoiceCategory = "professional" | "procedures" | "investigations" | "medications";
+
+export type InvoiceVisit = {
+  id: string;
+  visit_number: string;
+  visit_date: string;
+  clinic_name: string;
+  doctor_name: string | null;
+  visit_type_name: string | null;
+  is_primary: boolean;
+  subtotal: number;
+};
+
+export type EligibleVisit = {
+  id: string;
+  visit_number: string;
+  visit_date: string;
+  status: string;
+  clinic_name: string;
+  doctor_name: string | null;
+  visit_type_name: string | null;
+  invoice_id: string | null;
+  invoice_number: string | null;
+  can_invoice: boolean;
+  estimated_total: number;
+};
+
 export type InvoiceLine = {
   id: string;
   position: number;
+  visit_id: string | null;
+  category: InvoiceCategory;
   source: "visit_type" | "procedure" | "associated" | "medication" | "diluent" | "investigation" | "catalog" | "custom";
   service_id: string | null;
   code: string;
@@ -175,6 +204,7 @@ export type Invoice = {
   patient_birthdate: string | null;
   patient_nationality: string | null;
   clinic_name: string;
+  clinic_address: string | null;
   currency: "EUR" | "EGP";
   status: "draft" | "issued" | "settled" | "void";
   payment_status: InvoicePaymentStatus;
@@ -186,6 +216,7 @@ export type Invoice = {
   settlement_reason: string;
   void_reason: string;
   created_at: string;
+  updated_at: string;
   created_by_name: string | null;
   issued_at: string | null;
   issued_by_name: string | null;
@@ -193,6 +224,7 @@ export type Invoice = {
   settled_by_name: string | null;
   voided_at: string | null;
   voided_by_name: string | null;
+  visits: InvoiceVisit[];
   lines: InvoiceLine[];
   payments: InvoicePayment[];
   attachments: InvoiceAttachment[];
@@ -201,6 +233,7 @@ export type Invoice = {
 export type VisitBilling = {
   invoice: Invoice | null;
   voided_invoices: { invoice_number: string; void_reason: string; voided_at: string }[];
+  eligible_visits: EligibleVisit[];
   permissions: { create_invoice: boolean; edit_invoice: boolean; void_invoice: boolean; view_payments: boolean; record_payment: boolean; finance: boolean };
   rates: ExchangeRate[];
   currency: "EUR" | "EGP";

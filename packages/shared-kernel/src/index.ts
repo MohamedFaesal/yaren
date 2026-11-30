@@ -25,6 +25,9 @@ export type {
   ProcedureStaffValue,
 } from "./procedure-forms.js";
 
+export { invoiceCategories, invoiceLayout } from "./invoice-layout.js";
+export type { InvoiceCategory, InvoiceCategoryBlock, InvoiceDisplayRow, InvoiceLayoutLine, InvoiceLayoutVisit, InvoiceVisitBlock } from "./invoice-layout.js";
+
 export class ApplicationError extends Error {
   constructor(
     readonly status: number,

@@ -1,6 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { invoiceCategories, invoiceLayout, type InvoiceCategory } from "@yaren/shared-kernel";
 import {
   api,
+  type EligibleVisit,
   type Invoice,
   type InvoiceLine,
   type InvoicePayment,
@@ -35,8 +38,9 @@ const statusLook: Record<InvoicePaymentStatus, { text: string; tone: string }> =
 };
 
 /**
- * Charges & Billing inside the visit window: the registrar generates the invoice from the
- * visit, edits its items, records payments in any currency, and attaches files.
+ * Charges & Billing inside the visit window: the registrar generates an invoice for one or
+ * more of the patient's visits, edits its items, records payments in any currency, and
+ * attaches files. The invoice PDF is generated on the server.
  */
 export function BillingSection({ token, record, tab, onTab }: { token: string; record: VisitRecord; tab: BillingTab; onTab: (tab: BillingTab) => void }) {
   const toast = useToast();
@@ -47,6 +51,13 @@ export function BillingSection({ token, record, tab, onTab }: { token: string; r
   const [dialog, setDialog] = useState<null | { kind: "settle" | "void_invoice" | "void_payment" | "remove_attachment"; id?: string; title: string }>(null);
   const [reason, setReason] = useState("");
   const [dialogError, setDialogError] = useState<string | null>(null);
+  const [picker, setPicker] = useState<null | "create" | "change">(null);
+  const [preview, setPreview] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState<null | "print" | "download">(null);
+
+  function load() {
+    return api<VisitBilling>(`/api/visits/by-number/${encodeURIComponent(visitNumber)}/billing`, {}, token).then(setBilling);
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -79,6 +90,32 @@ export function BillingSection({ token, record, tab, onTab }: { token: string; r
     }
   }
 
+  async function generate(visitIds: string[]) {
+    const invoice = await run(`/api/visits/by-number/${encodeURIComponent(visitNumber)}/invoice`, { method: "POST", body: JSON.stringify({ visit_ids: visitIds }) });
+    toast.success("Invoice generated", invoice.visits.length > 1 ? `${invoice.invoice_number} covers ${invoice.visits.length} visits. Review the items, then issue it.` : "Review the items, then issue the invoice.");
+    setPicker(null);
+    void load().catch(() => undefined);
+  }
+
+  async function changeVisits(invoice: Invoice, visitIds: string[]) {
+    await run(`/api/invoices/${invoice.id}/visits`, { method: "PUT", body: JSON.stringify({ visit_ids: visitIds }) }, ["Visits updated", "The invoice items were updated."]);
+    setPicker(null);
+    void load().catch(() => undefined);
+  }
+
+  async function withPdf(invoice: Invoice, action: "print" | "download") {
+    setPdfBusy(action);
+    try {
+      const url = await invoicePdfUrl(token, invoice.id);
+      if (action === "download") downloadUrl(url, `${invoice.invoice_number}.pdf`);
+      else printUrl(url);
+    } catch (caught) {
+      toast.error("Couldn't create the PDF", messageOf(caught));
+    } finally {
+      setPdfBusy(null);
+    }
+  }
+
   async function confirmDialog() {
     if (!dialog || !billing?.invoice) return;
     if (reason.trim().length < 3) {
@@ -93,12 +130,13 @@ export function BillingSection({ token, record, tab, onTab }: { token: string; r
           : `${base}/attachments/${dialog.id}/remove`;
     const done: Record<string, [string, string]> = {
       settle: ["Invoice settled", "The unpaid balance was written off."],
-      void_invoice: ["Invoice voided", "A new invoice can be generated for this visit."],
+      void_invoice: ["Invoice voided", "Its visits can now be invoiced again."],
       void_payment: ["Payment voided", "The balance was updated."],
       remove_attachment: ["Attachment removed", "It is kept in the history."],
     };
     try {
       await run(path, { method: "POST", body }, done[dialog.kind]);
+      if (dialog.kind === "void_invoice") void load().catch(() => undefined);
       setDialog(null);
       setReason("");
     } catch (caught) {
@@ -109,28 +147,44 @@ export function BillingSection({ token, record, tab, onTab }: { token: string; r
   if (error) return <p className="rounded-xl border border-danger-line bg-danger-soft px-4 py-3 text-sm text-danger">{error}</p>;
   if (!billing) return <p className="py-16 text-center text-sm text-muted">Loading billing…</p>;
 
-  const invoice = billing.invoice;
+  const invoice = billing.invoice && billing.invoice.status !== "void" ? billing.invoice : null;
   const can = billing.permissions;
+  const otherVisits = billing.eligible_visits.filter((visit) => visit.id !== record.visit.id);
+
+  const pickerDialog = picker ? (
+    <VisitPicker
+      mode={picker}
+      visits={billing.eligible_visits}
+      currentVisitId={record.visit.id}
+      invoice={picker === "change" ? invoice : null}
+      currency={billing.currency}
+      busy={busy}
+      onClose={() => setPicker(null)}
+      onConfirm={(ids) => void (picker === "change" && invoice ? changeVisits(invoice, ids) : generate(ids)).catch(() => undefined)}
+    />
+  ) : null;
 
   if (!invoice) {
+    const available = otherVisits.filter((visit) => !visit.invoice_id && visit.can_invoice);
     return (
       <div className="space-y-3">
         <BillingTitle />
         <div className="rounded-2xl border border-dashed border-line bg-surface px-6 py-10 text-center">
           <p className="text-base font-bold text-ink">No invoice for this visit yet</p>
           <p className="mx-auto mt-1 max-w-xl text-sm text-muted-strong">
-            Generating an invoice lists everything the patient received: the visit type, medications and diluents, procedures and their services, and investigations, priced in {billing.currency}. You can then remove, change, or add items before issuing it.
+            An invoice can cover this visit and any of the patient's other visits. It lists everything the patient received: the visit service, procedures and their services, investigations, and medications, priced in {billing.currency}. You can then remove, change, or add items before issuing it.
           </p>
           {can.create_invoice ? (
             <button
               type="button"
               className={`${primary} mt-4`}
               disabled={busy}
-              onClick={() => void run(`/api/visits/by-number/${encodeURIComponent(visitNumber)}/invoice`, { method: "POST" }, ["Invoice generated", "Review the items, then issue the invoice."]).catch(() => undefined)}
+              onClick={() => (available.length ? setPicker("create") : void generate([]).catch(() => undefined))}
             >
               {busy ? "Generating…" : "Generate invoice"}
             </button>
           ) : <p className="mt-3 text-xs text-muted">You do not have permission to generate invoices.</p>}
+          {available.length ? <p className="mt-2 text-xs text-muted">This patient has {available.length} other visit{available.length === 1 ? "" : "s"} without an invoice. You can include {available.length === 1 ? "it" : "them"} next.</p> : null}
           {billing.voided_invoices.length > 0 ? (
             <ul className="mx-auto mt-5 max-w-md space-y-1 text-left text-xs text-muted-strong">
               {billing.voided_invoices.map((item) => (
@@ -139,34 +193,24 @@ export function BillingSection({ token, record, tab, onTab }: { token: string; r
             </ul>
           ) : null}
         </div>
+        {pickerDialog}
       </div>
     );
   }
 
   const editable = can.edit_invoice && (invoice.status === "draft" || invoice.status === "issued");
-  const look = statusLook[invoice.payment_status];
   const activePayments = invoice.payments.filter((payment) => payment.status === "recorded").length;
+  const sharedWith = invoice.visits.filter((visit) => visit.id !== record.visit.id);
 
   return (
     <div className="space-y-4">
-      <BillingTitle />
-      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-        <Kpi icon={<CoinsGlyph />} label="Total Charges" value={money(invoice.currency, invoice.total)} tone="text-ink" />
-        <Kpi icon={<HandGlyph />} label="Total Paid" value={money(invoice.currency, invoice.paid)} tone="text-success" />
-        <Kpi
-          icon={<AlertGlyph />}
-          label={invoice.status === "settled" ? "Written Off" : "Outstanding Balance"}
-          value={money(invoice.currency, invoice.status === "settled" ? invoice.written_off : invoice.outstanding)}
-          tone={invoice.status === "settled" ? "text-violet-700" : invoice.outstanding > 0 ? "text-danger" : "text-success"}
-        />
-        <div className="flex items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3 shadow-card">
-          <span className="text-blue"><DocGlyph /></span>
-          <div>
-            <p className="text-xs font-medium text-muted-strong">Payment Status</p>
-            <span className={`mt-1 inline-flex rounded-lg px-2.5 py-1 text-sm font-bold ${look.tone}`}>{look.text}</span>
-          </div>
-        </div>
-      </div>
+      <InvoiceHeader invoice={invoice} />
+      {sharedWith.length ? (
+        <p className="flex flex-wrap items-center gap-2 rounded-xl border border-blue/25 bg-panel/50 px-3 py-2 text-sm text-ink">
+          <span className="text-blue"><LinkGlyph /></span>
+          <span><b>Shared invoice:</b> also covers {sharedWith.map((visit) => `${visit.visit_number} (${formatDate(visit.visit_date)})`).join(", ")}.</span>
+        </p>
+      ) : null}
 
       <div className="flex gap-1 border-b border-line" role="tablist" aria-label="Billing">
         <TabButton active={tab === "invoice"} onClick={() => onTab("invoice")} icon={<ListGlyph />} label="Invoice Details" />
@@ -175,28 +219,31 @@ export function BillingSection({ token, record, tab, onTab }: { token: string; r
       </div>
 
       {tab === "invoice" ? (
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_19rem] xl:items-start">
+        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start">
           <InvoiceItems
             token={token}
             invoice={invoice}
+            currentVisitId={record.visit.id}
             editable={editable}
+            canChangeVisits={invoice.status === "draft" && can.edit_invoice}
             busy={busy}
             onPatch={(lineId, patch) => run(`/api/invoices/${invoice.id}/lines/${lineId}`, { method: "PATCH", body: JSON.stringify(patch) })}
             onAdd={(body) => run(`/api/invoices/${invoice.id}/lines`, { method: "POST", body: JSON.stringify(body) }, ["Item added", "The invoice total was updated."])}
             onSync={async () => {
               const result = await run(`/api/invoices/${invoice.id}/sync`, { method: "POST" }) as Invoice & { added?: number };
-              toast.success(result.added ? "Items added" : "Nothing new", result.added ? `${result.added} new item(s) from the visit were added.` : "Every item from the visit is already on the invoice.");
+              toast.success(result.added ? "Items added" : "Nothing new", result.added ? `${result.added} new item(s) from the visits were added.` : "Every item from the visits is already on the invoice.");
             }}
+            onChangeVisits={() => setPicker("change")}
           />
           <InvoiceSummary
             invoice={invoice}
             can={can}
             busy={busy}
-            record={record}
             onIssue={() => void run(`/api/invoices/${invoice.id}/issue`, { method: "POST" }, ["Invoice issued", `${invoice.invoice_number} is ready for payment.`]).catch(() => undefined)}
             onReopen={() => void run(`/api/invoices/${invoice.id}/reopen`, { method: "POST" }, ["Invoice reopened", "Items and payments can be changed again."]).catch(() => undefined)}
             onSettle={() => { setReason(""); setDialogError(null); setDialog({ kind: "settle", title: `Settle ${invoice.invoice_number} without full payment?` }); }}
             onVoid={() => { setReason(""); setDialogError(null); setDialog({ kind: "void_invoice", title: `Void ${invoice.invoice_number}?` }); }}
+            onShowPayments={can.view_payments ? () => onTab("payments") : undefined}
           />
         </div>
       ) : null}
@@ -227,6 +274,15 @@ export function BillingSection({ token, record, tab, onTab }: { token: string; r
         />
       ) : null}
 
+      <div className="flex flex-wrap gap-2 border-t border-line-soft pt-4">
+        <button type="button" className={`${secondary} h-10 gap-2 px-3.5 py-0`} disabled={pdfBusy != null} onClick={() => void withPdf(invoice, "print")}><PrintGlyph />{pdfBusy === "print" ? "Preparing…" : "Print Invoice"}</button>
+        <button type="button" className={`${secondary} h-10 gap-2 px-3.5 py-0`} disabled={pdfBusy != null} onClick={() => void withPdf(invoice, "download")}><DownloadGlyph />{pdfBusy === "download" ? "Preparing…" : "Download PDF"}</button>
+        <button type="button" className={`${secondary} h-10 gap-2 px-3.5 py-0`} onClick={() => setPreview(true)}><EyeGlyph />Preview Invoice</button>
+      </div>
+
+      {preview ? <PdfPreview token={token} invoice={invoice} onClose={() => setPreview(false)} /> : null}
+      {pickerDialog}
+
       <ConfirmDialog
         open={dialog != null}
         className="z-[90]"
@@ -236,7 +292,7 @@ export function BillingSection({ token, record, tab, onTab }: { token: string; r
         body={dialog?.kind === "settle"
           ? `The outstanding ${money(invoice.currency, invoice.outstanding)} will be written off and the invoice closed. A finance user can reopen it later.`
           : dialog?.kind === "void_invoice"
-            ? "The invoice will be cancelled and kept in the history. You can then generate a new invoice for this visit."
+            ? `The invoice will be cancelled and kept in the history. ${invoice.visits.length > 1 ? "Its visits" : "This visit"} can then be invoiced again.`
             : dialog?.kind === "void_payment"
               ? "The payment stays in the history as Voided and no longer counts toward the balance. Record the correct payment afterwards."
               : "The file will be hidden from the invoice and kept in the history."}
@@ -259,106 +315,382 @@ export function BillingSection({ token, record, tab, onTab }: { token: string; r
   );
 }
 
+/* ───────────────────────── header ───────────────────────── */
+
+function InvoiceHeader({ invoice }: { invoice: Invoice }) {
+  const toast = useToast();
+  const look = statusLook[invoice.payment_status];
+  const age = ageOf(invoice.patient_birthdate);
+  const initials = invoice.patient_name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("");
+  const settled = invoice.status === "settled";
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-3 shadow-card">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-panel text-blue"><DocGlyph /></span>
+          <div className="min-w-0">
+            <p className="flex flex-wrap items-center gap-x-2 text-lg font-bold text-ink">
+              <span className="text-muted-strong">Invoice No.</span>
+              <span className="tabular-nums">{invoice.invoice_number}</span>
+              <button
+                type="button"
+                className="grid h-7 w-7 place-items-center rounded-md text-muted-strong hover:bg-surface-2 hover:text-blue"
+                aria-label="Copy invoice number"
+                title="Copy invoice number"
+                onClick={() => void navigator.clipboard?.writeText(invoice.invoice_number).then(() => toast.success("Copied", invoice.invoice_number)).catch(() => undefined)}
+              >
+                <CopyGlyph />
+              </button>
+            </p>
+            <p className="text-xs text-muted-strong">Invoice Date: {formatDate(invoice.issued_at ?? invoice.created_at)} <span className="mx-1.5 text-line-strong">|</span> Currency: {currencyLabel(invoice.currency)}</p>
+          </div>
+        </div>
+        <span className={`inline-flex rounded-lg px-3 py-1.5 text-sm font-bold ${look.tone}`}>Payment Status: {look.text}</span>
+      </div>
+      <div className="grid gap-3 rounded-2xl border border-line bg-surface px-4 py-3 shadow-card sm:grid-cols-2 xl:grid-cols-[minmax(0,1.3fr)_repeat(3,minmax(0,1fr))] xl:divide-x xl:divide-line-soft">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-panel text-base font-bold text-blue" aria-hidden="true">{initials || "?"}</span>
+          <div className="min-w-0">
+            <p className="truncate text-base font-bold text-ink">{invoice.patient_name}</p>
+            <p className="text-xs text-muted-strong">
+              {[invoice.patient_gender ? invoice.patient_gender[0]?.toUpperCase() : null, age != null ? `${age} Y` : null].filter(Boolean).join(", ")}
+              {invoice.patient_gender || age != null ? <span className="mx-1.5 text-line-strong">|</span> : null}
+              MRN: {invoice.patient_mrn}
+            </p>
+          </div>
+        </div>
+        <HeaderFigure icon={<CoinsGlyph />} title="Invoice Total" value={money(invoice.currency, invoice.total)} tone="text-ink" />
+        <HeaderFigure icon={<HandGlyph />} title="Total Paid" value={money(invoice.currency, invoice.paid)} tone="text-success" iconTone="text-success" />
+        <HeaderFigure
+          icon={<AlertGlyph />}
+          title={settled ? "Written Off" : "Outstanding Balance"}
+          value={money(invoice.currency, settled ? invoice.written_off : invoice.outstanding)}
+          tone={settled ? "text-violet-700" : invoice.outstanding > 0 ? "text-danger" : "text-success"}
+          iconTone={settled ? "text-violet-700" : invoice.outstanding > 0 ? "text-danger" : "text-success"}
+        />
+      </div>
+    </div>
+  );
+}
+
+function HeaderFigure({ icon, title, value, tone, iconTone = "text-blue" }: { icon: ReactNode; title: string; value: string; tone: string; iconTone?: string }) {
+  return (
+    <div className="flex min-w-0 items-center gap-3 xl:pl-4">
+      <span className={`${iconTone} [&_svg]:h-7 [&_svg]:w-7`}>{icon}</span>
+      <div className="min-w-0">
+        <p className="text-xs font-medium text-muted-strong">{title}</p>
+        <p className={`truncate text-xl font-bold tabular-nums ${tone}`}>{value}</p>
+      </div>
+    </div>
+  );
+}
+
+/* ───────────────────────── choosing visits ───────────────────────── */
+
+function VisitPicker({
+  mode,
+  visits,
+  currentVisitId,
+  invoice,
+  currency,
+  busy,
+  onClose,
+  onConfirm,
+}: {
+  mode: "create" | "change";
+  visits: EligibleVisit[];
+  currentVisitId: string;
+  invoice: Invoice | null;
+  currency: string;
+  busy: boolean;
+  onClose: () => void;
+  onConfirm: (visitIds: string[]) => void;
+}) {
+  const lockedId = mode === "change" && invoice ? invoice.visits.find((visit) => visit.is_primary)?.id ?? currentVisitId : currentVisitId;
+  const [selected, setSelected] = useState<Set<string>>(() => new Set(mode === "change" && invoice ? invoice.visits.map((visit) => visit.id) : [lockedId]));
+  const selectable = (visit: EligibleVisit) => visit.id !== lockedId && visit.can_invoice && (!visit.invoice_id || visit.invoice_id === invoice?.id);
+  const available = visits.filter(selectable);
+  const chosen = visits.filter((visit) => selected.has(visit.id));
+  const estimate = chosen.reduce((sum, visit) => sum + visit.estimated_total, 0);
+  const unchanged = mode === "change" && invoice != null && chosen.length === invoice.visits.length && invoice.visits.every((visit) => selected.has(visit.id));
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape" && !busy) onClose();
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [busy, onClose]);
+
+  function toggle(id: string) {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  return createPortal(
+    <div className="triage-dialog-backdrop fixed inset-0 z-[90] grid place-items-center bg-shell/50 px-4 backdrop-blur-[2px]" role="presentation" onMouseDown={() => { if (!busy) onClose(); }}>
+      <div className="triage-dialog-panel flex max-h-[90vh] w-full max-w-2xl flex-col rounded-2xl bg-surface shadow-dialog" role="dialog" aria-modal="true" aria-labelledby="visit-picker-title" onMouseDown={(event) => event.stopPropagation()}>
+        <div className="border-b border-line-soft px-6 pb-4 pt-5">
+          <p className="text-xs font-semibold uppercase tracking-wide text-blue">{mode === "create" ? "New invoice" : invoice?.invoice_number}</p>
+          <h2 id="visit-picker-title" className="mt-1 text-xl font-bold text-ink">{mode === "create" ? "Choose visits for this invoice" : "Change the visits on this invoice"}</h2>
+          <p className="mt-1 text-sm text-muted-strong">
+            {mode === "create"
+              ? "Everything the patient received on the chosen visits is added to one invoice, grouped by visit."
+              : "Removing a visit takes its items off the invoice. Adding one brings in everything the patient received on it."}
+          </p>
+        </div>
+        <div className="flex items-center justify-between gap-2 px-6 pt-3 text-xs">
+          <span className="font-semibold text-muted-strong">{visits.length} visit{visits.length === 1 ? "" : "s"} for this patient</span>
+          {available.length ? (
+            <button type="button" className="font-semibold text-blue hover:underline" onClick={() => setSelected(new Set([lockedId, ...available.map((visit) => visit.id)]))}>Select all available</button>
+          ) : null}
+        </div>
+        <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto px-6 py-3">
+          {visits.map((visit) => {
+            const locked = visit.id === lockedId;
+            const enabled = selectable(visit);
+            const checked = selected.has(visit.id);
+            const elsewhere = visit.invoice_id && visit.invoice_id !== invoice?.id ? visit.invoice_number : null;
+            return (
+              <li key={visit.id}>
+                <label className={`flex items-start gap-3 rounded-xl border px-3.5 py-3 transition ${checked ? "border-blue bg-panel/50" : "border-line"} ${enabled ? "cursor-pointer hover:border-blue/60" : "cursor-not-allowed opacity-80"} ${!enabled && !locked ? "bg-surface-2" : ""}`}>
+                  <input type="checkbox" className="mt-1 h-4 w-4 accent-[var(--color-blue)]" checked={checked} disabled={!enabled || busy} onChange={() => toggle(visit.id)} />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold text-ink">{visit.visit_number}</span>
+                      <span className="text-sm text-muted-strong">{formatDate(visit.visit_date)}</span>
+                      {visit.id === currentVisitId ? <Tag tone="bg-blue text-white">This visit</Tag> : null}
+                      <Tag tone="bg-surface-3 text-muted-strong">{statusLabel(visit.status)}</Tag>
+                    </span>
+                    <span className="mt-0.5 block text-xs text-muted-strong">
+                      {[visit.clinic_name, visit.doctor_name ? `Dr. ${visit.doctor_name.replace(/^Dr\.?\s*/i, "")}` : null, visit.visit_type_name].filter(Boolean).join(" · ")}
+                    </span>
+                    {elsewhere ? <span className="mt-1 block text-xs font-semibold text-warning">On {elsewhere}</span> : null}
+                    {!visit.can_invoice && !elsewhere ? <span className="mt-1 block text-xs text-muted">You can't invoice visits of this clinic</span> : null}
+                    {locked && mode === "change" ? <span className="mt-1 block text-xs text-muted">The invoice was generated from this visit</span> : null}
+                  </span>
+                  <span className="shrink-0 text-right">
+                    <span className="block text-[11px] text-muted">Est.</span>
+                    <span className="font-bold tabular-nums text-ink">{money(currency, visit.estimated_total)}</span>
+                  </span>
+                </label>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="flex flex-col-reverse gap-2 border-t border-line-soft px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm text-muted-strong"><b className="text-ink">{chosen.length} visit{chosen.length === 1 ? "" : "s"}</b> · Est. {money(currency, estimate)}</p>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row">
+            <button type="button" className={`${secondary} w-full sm:w-auto`} disabled={busy} onClick={onClose}>Cancel</button>
+            <button type="button" className={`${primary} w-full sm:w-auto`} disabled={busy || unchanged} onClick={() => onConfirm(chosen.map((visit) => visit.id).filter((id) => id !== lockedId))}>
+              {busy ? "Saving…" : mode === "create" ? `Generate invoice (${chosen.length} visit${chosen.length === 1 ? "" : "s"})` : "Save visits"}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 /* ───────────────────────── invoice items ───────────────────────── */
 
 function InvoiceItems({
   token,
   invoice,
+  currentVisitId,
   editable,
+  canChangeVisits,
   busy,
   onPatch,
   onAdd,
   onSync,
+  onChangeVisits,
 }: {
   token: string;
   invoice: Invoice;
+  currentVisitId: string;
   editable: boolean;
+  canChangeVisits: boolean;
   busy: boolean;
   onPatch: (lineId: string, patch: Partial<Pick<InvoiceLine, "description" | "quantity" | "unit_price" | "excluded">>) => Promise<unknown>;
   onAdd: (body: Record<string, unknown>) => Promise<unknown>;
   onSync: () => Promise<void>;
+  onChangeVisits: () => void;
 }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [adding, setAdding] = useState<"catalog" | "custom" | null>(null);
-  const groups = groupLines(invoice.lines);
+  const [openVisits, setOpenVisits] = useState<Set<string>>(() => new Set([invoice.visits.some((visit) => visit.id === currentVisitId) ? currentVisitId : invoice.visits[0]?.id ?? ""]));
+  const [closedCategories, setClosedCategories] = useState<Set<string>>(new Set());
+  const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
+  const blocks = invoiceLayout(invoice.visits, invoice.lines);
+  const multi = blocks.length > 1;
   const charged = invoice.lines.filter((line) => !line.excluded).length;
   const removed = invoice.lines.length - charged;
-  let index = 0;
+
+  const flip = (setter: typeof setOpenVisits, key: string) => setter((current) => {
+    const next = new Set(current);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    return next;
+  });
+
   return (
     <section className="min-w-0 rounded-2xl border border-line bg-surface shadow-card">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-soft px-4 py-3">
         <div>
           <h3 className="text-base font-bold text-ink">Invoice items</h3>
-          <p className="text-xs text-muted">{charged} charged{removed ? ` · ${removed} removed` : ""} · prices in {invoice.currency}</p>
+          <p className="text-xs text-muted">{multi ? `${blocks.length} visits · ` : ""}{charged} charged{removed ? ` · ${removed} removed` : ""} · prices in {invoice.currency}</p>
         </div>
-        {editable ? (
-          <div className="flex flex-wrap gap-1.5">
-            <button type="button" className={`${secondary} h-8 px-2.5 py-0 text-xs`} disabled={busy} onClick={() => void onSync().catch(() => undefined)} title="Add items given after the invoice was generated">↻ Add new items from visit</button>
-            <button type="button" className={`${secondary} h-8 px-2.5 py-0 text-xs`} disabled={busy} onClick={() => setAdding("catalog")}>+ Service</button>
-            <button type="button" className={`${secondary} h-8 px-2.5 py-0 text-xs`} disabled={busy} onClick={() => setAdding("custom")}>+ Custom line</button>
-          </div>
-        ) : null}
+        <div className="flex flex-wrap gap-1.5">
+          {canChangeVisits ? <button type="button" className={`${secondary} h-8 gap-1.5 px-2.5 py-0 text-xs`} disabled={busy} onClick={onChangeVisits}><CalendarGlyph />Change visits</button> : null}
+          {editable ? (
+            <>
+              <button type="button" className={`${secondary} h-8 px-2.5 py-0 text-xs`} disabled={busy} onClick={() => void onSync().catch(() => undefined)} title="Add items given after the invoice was generated">↻ Add new items from visit{multi ? "s" : ""}</button>
+              <button type="button" className={`${secondary} h-8 px-2.5 py-0 text-xs`} disabled={busy} onClick={() => setAdding("catalog")}>+ Service</button>
+              <button type="button" className={`${secondary} h-8 px-2.5 py-0 text-xs`} disabled={busy} onClick={() => setAdding("custom")}>+ Custom line</button>
+            </>
+          ) : null}
+        </div>
       </div>
-      {adding ? <AddLine token={token} invoice={invoice} mode={adding} busy={busy} onClose={() => setAdding(null)} onAdd={async (body) => { await onAdd(body); setAdding(null); }} /> : null}
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[40rem] text-sm">
-          <thead className="bg-surface-2 text-left text-xs font-semibold text-muted-strong">
-            <tr>
-              <th className="px-3 py-2">#</th>
-              <th className="px-3 py-2">Service Code</th>
-              <th className="px-3 py-2">Service / Description</th>
-              <th className="px-3 py-2 text-right">Qty</th>
-              <th className="px-3 py-2 text-right">Unit Price</th>
-              <th className="px-3 py-2 text-right">Amount</th>
-              {editable ? <th className="px-3 py-2"><span className="sr-only">Actions</span></th> : null}
-            </tr>
-          </thead>
-          {groups.map(([group, lines]) => (
-            <tbody key={group}>
-              <tr className="bg-panel/40">
-                <td colSpan={editable ? 7 : 6} className="px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-blue">{group}</td>
-              </tr>
-              {lines.map((line) => {
-                if (!line.excluded) index += 1;
-                return editing === line.id ? (
-                  <EditLineRow
-                    key={line.id}
-                    line={line}
-                    currency={invoice.currency}
-                    busy={busy}
-                    onCancel={() => setEditing(null)}
-                    onSave={async (patch) => { await onPatch(line.id, patch); setEditing(null); }}
-                  />
-                ) : (
-                  <LineRow key={line.id} line={line} index={line.excluded ? null : index} currency={invoice.currency} editable={editable} busy={busy} onEdit={() => setEditing(line.id)} onToggle={() => void onPatch(line.id, { excluded: !line.excluded }).catch(() => undefined)} />
-                );
-              })}
-            </tbody>
-          ))}
-          <tfoot>
-            <tr className="bg-success-soft">
-              <td colSpan={5} className="px-3 py-2.5 text-sm font-bold text-success">Total Charges (This Visit)</td>
-              <td className="px-3 py-2.5 text-right text-base font-bold tabular-nums text-success">{money(invoice.currency, invoice.total)}</td>
-              {editable ? <td /> : null}
-            </tr>
-          </tfoot>
-        </table>
+      {adding ? <AddLine token={token} invoice={invoice} defaultVisitId={invoice.visits.some((visit) => visit.id === currentVisitId) ? currentVisitId : invoice.visits[0]?.id ?? ""} mode={adding} busy={busy} onClose={() => setAdding(null)} onAdd={async (body) => { await onAdd(body); setAdding(null); }} /> : null}
+
+      <div className="space-y-3 p-3">
+        {blocks.map((block) => {
+          const open = openVisits.has(block.visit.id);
+          const visit = block.visit;
+          let index = 0;
+          return (
+            <div key={visit.id} className="overflow-hidden rounded-xl border border-line">
+              <button
+                type="button"
+                className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 bg-panel/45 px-3 py-2.5 text-left hover:bg-panel/70"
+                aria-expanded={open}
+                onClick={() => flip(setOpenVisits, visit.id)}
+              >
+                <span className={`text-muted-strong transition-transform ${open ? "rotate-90" : ""}`}><ChevronGlyph /></span>
+                <span className="text-blue"><CalendarGlyph /></span>
+                <span className="min-w-0 flex-1 text-base font-bold text-ink">
+                  {multi ? `Visit ${block.index} – ` : ""}{visit.visit_number} <span className="font-semibold text-muted-strong">({formatDate(visit.visit_date)})</span>
+                  {visit.id === currentVisitId && multi ? <span className="ml-2 align-middle"><Tag tone="bg-blue text-white">This visit</Tag></span> : null}
+                </span>
+                <span className="rounded-lg bg-success-soft px-2.5 py-1 text-sm font-bold tabular-nums text-success">Visit Total: {money(invoice.currency, block.total)}</span>
+              </button>
+              {open ? (
+                <div className="border-t border-line-soft">
+                  <div className="grid gap-x-4 gap-y-1 px-4 py-2 text-xs text-muted-strong sm:grid-cols-3 sm:divide-x sm:divide-line-soft">
+                    <span className="flex items-center gap-1.5"><ClinicGlyph />Clinic: <b className="font-semibold text-ink">{visit.clinic_name}</b></span>
+                    <span className="flex items-center gap-1.5 sm:pl-4"><CategoryGlyph category="professional" />Doctor: <b className="font-semibold text-ink">{visit.doctor_name ?? "—"}</b></span>
+                    <span className="flex items-center gap-1.5 sm:pl-4"><DocGlyph />Visit Type: <b className="font-semibold text-ink">{visit.visit_type_name ?? "—"}</b></span>
+                  </div>
+                  {block.categories.length === 0 ? <p className="px-4 pb-4 text-sm text-muted">Nothing to charge on this visit yet.</p> : null}
+                  <div className="space-y-2 px-2 pb-2">
+                    {block.categories.map((category) => {
+                      const key = `${visit.id}:${category.category}`;
+                      const categoryOpen = !closedCategories.has(key);
+                      return (
+                        <div key={key} className="overflow-hidden rounded-lg border border-line-soft">
+                          <button type="button" className="flex w-full items-center gap-2 bg-success-soft/60 px-3 py-2 text-left hover:bg-success-soft" aria-expanded={categoryOpen} onClick={() => flip(setClosedCategories, key)}>
+                            <span className={`text-muted-strong transition-transform ${categoryOpen ? "rotate-90" : ""}`}><ChevronGlyph /></span>
+                            <span className="text-success"><CategoryGlyph category={category.category} /></span>
+                            <span className="flex-1 text-sm font-bold text-ink">{category.label}</span>
+                            <span className="text-xs text-muted-strong">{category.rows.reduce((sum, row) => sum + row.lines.length, 0)} item{category.rows.reduce((sum, row) => sum + row.lines.length, 0) === 1 ? "" : "s"}</span>
+                            <span className="min-w-24 text-right text-sm font-bold tabular-nums text-success">{money(invoice.currency, category.subtotal)}</span>
+                          </button>
+                          {categoryOpen ? (
+                            <div className="overflow-x-auto">
+                              <table className="w-full min-w-[36rem] table-fixed text-sm [&_td:nth-child(n+3)]:whitespace-nowrap [&_th]:whitespace-nowrap">
+                                <colgroup>
+                                  <col className="w-10" />
+                                  <col />
+                                  <col className="w-14" />
+                                  <col className="w-28" />
+                                  <col className="w-28" />
+                                  {editable ? <col className="w-32" /> : null}
+                                </colgroup>
+                                <thead className="bg-surface-2 text-left text-xs font-semibold text-muted-strong">
+                                  <tr>
+                                    <th className="px-3 py-1.5">#</th>
+                                    <th className="px-3 py-1.5">Service / Description</th>
+                                    <th className="px-3 py-1.5 text-right">Qty</th>
+                                    <th className="px-3 py-1.5 text-right">Unit Price</th>
+                                    <th className="px-3 py-1.5 text-right">Amount</th>
+                                    {editable ? <th className="px-3 py-1.5"><span className="sr-only">Actions</span></th> : null}
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {category.rows.map((row) => {
+                                    if (row.lines.length > 1) {
+                                      index += 1;
+                                      const expanded = expandedRows.has(row.key);
+                                      return (
+                                        <Fragment key={row.key}>
+                                          <tr className="border-t border-line-soft">
+                                            <td className="px-3 py-2 text-xs tabular-nums text-muted">{index}</td>
+                                            <td className="px-3 py-2">
+                                              <span className="font-medium text-ink">{row.description}</span>
+                                              {row.code ? <span className="ml-1.5 font-mono text-[11px] text-muted">{row.code}</span> : null}
+                                              <button type="button" className="ml-2 inline-flex items-center gap-1 rounded bg-panel px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-blue hover:bg-panel-strong/60" aria-expanded={expanded} onClick={() => flip(setExpandedRows, row.key)}>
+                                                {row.lines.length} orders <span className={`inline-block transition-transform ${expanded ? "rotate-90" : ""}`}>›</span>
+                                              </button>
+                                            </td>
+                                            <td className="px-3 py-2 text-right tabular-nums">{row.quantity}</td>
+                                            <td className="px-3 py-2 text-right tabular-nums">{money(invoice.currency, row.unit_price)}</td>
+                                            <td className="px-3 py-2 text-right font-semibold tabular-nums text-ink">{money(invoice.currency, row.amount)}</td>
+                                            {editable ? <td /> : null}
+                                          </tr>
+                                          {expanded ? row.lines.map((line) => (
+                                            editing === line.id
+                                              ? <EditLineRow key={line.id} line={line} currency={invoice.currency} busy={busy} nested onCancel={() => setEditing(null)} onSave={async (patch) => { await onPatch(line.id, patch); setEditing(null); }} />
+                                              : <LineRow key={line.id} line={line} index={null} nested currency={invoice.currency} editable={editable} busy={busy} onEdit={() => setEditing(line.id)} onToggle={() => void onPatch(line.id, { excluded: !line.excluded }).catch(() => undefined)} />
+                                          )) : null}
+                                        </Fragment>
+                                      );
+                                    }
+                                    const line = row.lines[0]!;
+                                    if (!line.excluded) index += 1;
+                                    return editing === line.id
+                                      ? <EditLineRow key={line.id} line={line} currency={invoice.currency} busy={busy} onCancel={() => setEditing(null)} onSave={async (patch) => { await onPatch(line.id, patch); setEditing(null); }} />
+                                      : <LineRow key={line.id} line={line} index={line.excluded ? null : index} currency={invoice.currency} editable={editable} busy={busy} onEdit={() => setEditing(line.id)} onToggle={() => void onPatch(line.id, { excluded: !line.excluded }).catch(() => undefined)} />;
+                                  })}
+                                </tbody>
+                              </table>
+                            </div>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          );
+        })}
+        <div className="flex items-center justify-between gap-3 rounded-xl bg-success-soft px-4 py-3">
+          <span className="text-base font-bold text-success">Invoice Total{multi ? ` (${blocks.length} visits)` : ""}</span>
+          <span className="text-xl font-bold tabular-nums text-success">{money(invoice.currency, invoice.total)}</span>
+        </div>
       </div>
     </section>
   );
 }
 
-function LineRow({ line, index, currency, editable, busy, onEdit, onToggle }: { line: InvoiceLine; index: number | null; currency: string; editable: boolean; busy: boolean; onEdit: () => void; onToggle: () => void }) {
+function LineRow({ line, index, currency, editable, busy, nested = false, onEdit, onToggle }: { line: InvoiceLine; index: number | null; currency: string; editable: boolean; busy: boolean; nested?: boolean; onEdit: () => void; onToggle: () => void }) {
   const customized = line.original_unit_price != null && (
     line.original_unit_price !== line.unit_price || line.original_quantity !== line.quantity || line.original_description !== line.description
   );
   const added = line.source === "custom" || line.source === "catalog";
   return (
-    <tr className={`border-t border-line-soft ${line.excluded ? "bg-surface-2/60 text-muted" : ""}`}>
-      <td className="px-3 py-2 text-xs tabular-nums text-muted">{index ?? "—"}</td>
-      <td className="whitespace-nowrap px-3 py-2 font-mono text-xs">{line.code || "—"}</td>
-      <td className="px-3 py-2">
+    <tr className={`border-t border-line-soft ${line.excluded ? "bg-surface-2/60 text-muted" : ""} ${nested ? "bg-panel/20 text-[13px]" : ""}`}>
+      <td className="px-3 py-2 text-xs tabular-nums text-muted">{nested ? "" : index ?? "—"}</td>
+      <td className={`px-3 py-2 ${nested ? "pl-7" : ""}`}>
+        {nested ? <span className="mr-1 text-muted">↳</span> : null}
         <span className={line.excluded ? "line-through" : "font-medium text-ink"}>{line.description}</span>
+        {line.code ? <span className="ml-1.5 font-mono text-[11px] text-muted">{line.code}</span> : null}
         <span className="ml-1.5 inline-flex flex-wrap gap-1 align-middle">
           {line.excluded ? <Tag tone="bg-surface-3 text-muted-strong" title={line.exclusion_note || "Removed from the invoice"}>Removed</Tag> : null}
           {customized ? <Tag tone="bg-gold-soft text-ink" title={`Originally ${line.original_description} · ${line.original_quantity} × ${line.original_unit_price?.toFixed(2)}`}>Edited</Tag> : null}
@@ -387,7 +719,7 @@ function LineRow({ line, index, currency, editable, busy, onEdit, onToggle }: { 
   );
 }
 
-function EditLineRow({ line, currency, busy, onCancel, onSave }: { line: InvoiceLine; currency: string; busy: boolean; onCancel: () => void; onSave: (patch: { description: string; quantity: number; unit_price: number }) => Promise<void> }) {
+function EditLineRow({ line, currency, busy, nested = false, onCancel, onSave }: { line: InvoiceLine; currency: string; busy: boolean; nested?: boolean; onCancel: () => void; onSave: (patch: { description: string; quantity: number; unit_price: number }) => Promise<void> }) {
   const [description, setDescription] = useState(line.description);
   const [quantity, setQuantity] = useState(String(line.quantity));
   const [price, setPrice] = useState(String(line.unit_price));
@@ -397,10 +729,9 @@ function EditLineRow({ line, currency, busy, onCancel, onSave }: { line: Invoice
   return (
     <tr className="border-t border-blue/30 bg-panel/40">
       <td className="px-3 py-2" />
-      <td className="px-3 py-2 font-mono text-xs">{line.code || "—"}</td>
-      <td className="px-3 py-2"><input className={`${field} py-1.5`} value={description} maxLength={300} onChange={(event) => setDescription(event.target.value)} aria-label="Description" /></td>
-      <td className="px-3 py-2"><input className={`${field} w-20 py-1.5 text-right`} type="number" min="0.01" step="0.5" value={quantity} onChange={(event) => setQuantity(event.target.value)} aria-label="Quantity" /></td>
-      <td className="px-3 py-2"><input className={`${field} w-28 py-1.5 text-right`} type="number" min="0" step="0.01" value={price} onChange={(event) => setPrice(event.target.value)} aria-label="Unit price" /></td>
+      <td className={`px-3 py-2 ${nested ? "pl-7" : ""}`}><input className={`${field} mt-0 py-1.5`} value={description} maxLength={300} onChange={(event) => setDescription(event.target.value)} aria-label="Description" /></td>
+      <td className="px-3 py-2"><input className={`${field} mt-0 w-20 py-1.5 text-right`} type="number" min="0.01" step="0.5" value={quantity} onChange={(event) => setQuantity(event.target.value)} aria-label="Quantity" /></td>
+      <td className="px-3 py-2"><input className={`${field} mt-0 w-28 py-1.5 text-right`} type="number" min="0" step="0.01" value={price} onChange={(event) => setPrice(event.target.value)} aria-label="Unit price" /></td>
       <td className="px-3 py-2 text-right font-semibold tabular-nums">{valid ? money(currency, Math.round(qty * unit * 100) / 100) : "—"}</td>
       <td className="whitespace-nowrap px-3 py-2 text-right">
         <button type="button" className={`${primary} h-7 px-2.5 py-0 text-xs`} disabled={!valid || busy} onClick={() => void onSave({ description: description.trim(), quantity: qty, unit_price: unit }).catch(() => undefined)}>Save</button>
@@ -410,13 +741,16 @@ function EditLineRow({ line, currency, busy, onCancel, onSave }: { line: Invoice
   );
 }
 
-function AddLine({ token, invoice, mode, busy, onClose, onAdd }: { token: string; invoice: Invoice; mode: "catalog" | "custom"; busy: boolean; onClose: () => void; onAdd: (body: Record<string, unknown>) => Promise<void> }) {
+function AddLine({ token, invoice, defaultVisitId, mode, busy, onClose, onAdd }: { token: string; invoice: Invoice; defaultVisitId: string; mode: "catalog" | "custom"; busy: boolean; onClose: () => void; onAdd: (body: Record<string, unknown>) => Promise<void> }) {
   const [services, setServices] = useState<MedicalService[]>([]);
   const [serviceId, setServiceId] = useState("");
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState("");
   const [quantity, setQuantity] = useState("1");
+  const [category, setCategory] = useState<InvoiceCategory>("procedures");
+  const [visitId, setVisitId] = useState(defaultVisitId);
   const [error, setError] = useState<string | null>(null);
+  const multi = invoice.visits.length > 1;
 
   useEffect(() => {
     if (mode !== "catalog") return;
@@ -431,17 +765,37 @@ function AddLine({ token, invoice, mode, busy, onClose, onAdd }: { token: string
     if (!(qty > 0)) return setError("Quantity must be more than 0.");
     if (mode === "catalog") {
       if (!serviceId) return setError("Choose a service.");
-      await onAdd({ source: "catalog", service_id: serviceId, quantity: qty }).catch((caught) => setError(messageOf(caught)));
+      await onAdd({ source: "catalog", service_id: serviceId, quantity: qty, visit_id: visitId }).catch((caught) => setError(messageOf(caught)));
     } else {
       if (!description.trim()) return setError("Enter a label.");
       if (amount.trim() === "" || Number(amount) < 0) return setError("Enter the amount.");
-      await onAdd({ source: "custom", description: description.trim(), unit_price: Number(amount), quantity: qty }).catch((caught) => setError(messageOf(caught)));
+      await onAdd({ source: "custom", description: description.trim(), unit_price: Number(amount), quantity: qty, category, visit_id: visitId }).catch((caught) => setError(messageOf(caught)));
     }
   }
 
   return (
     <div className="border-b border-line-soft bg-panel/30 px-4 py-3">
       <p className="mb-2 text-sm font-semibold text-ink">{mode === "catalog" ? "Add a service from the catalog" : "Add a custom line"}</p>
+      {multi || mode === "custom" ? (
+        <div className="mb-2 grid gap-2 sm:grid-cols-2">
+          {multi ? (
+            <label className="block">
+              <span className={label}>Visit</span>
+              <select className={field} value={visitId} onChange={(event) => setVisitId(event.target.value)}>
+                {invoice.visits.map((visit, index) => <option key={visit.id} value={visit.id}>Visit {index + 1} – {visit.visit_number} ({formatDate(visit.visit_date)})</option>)}
+              </select>
+            </label>
+          ) : null}
+          {mode === "custom" ? (
+            <label className="block">
+              <span className={label}>Category</span>
+              <select className={field} value={category} onChange={(event) => setCategory(event.target.value as InvoiceCategory)}>
+                {invoiceCategories.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+              </select>
+            </label>
+          ) : null}
+        </div>
+      ) : null}
       <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_6rem_8rem_auto] sm:items-end">
         {mode === "catalog" ? (
           <label className="block">
@@ -489,35 +843,38 @@ function InvoiceSummary({
   invoice,
   can,
   busy,
-  record,
   onIssue,
   onReopen,
   onSettle,
   onVoid,
+  onShowPayments,
 }: {
   invoice: Invoice;
   can: VisitBilling["permissions"];
   busy: boolean;
-  record: VisitRecord;
   onIssue: () => void;
   onReopen: () => void;
   onSettle: () => void;
   onVoid: () => void;
+  onShowPayments?: () => void;
 }) {
   const look = statusLook[invoice.payment_status];
+  const settled = invoice.status === "settled";
   const rows: [string, ReactNode][] = [
-    ["Invoice No.", <span className="font-mono">{invoice.invoice_number}</span>],
+    ["Invoice No.", <span className="tabular-nums">{invoice.invoice_number}</span>],
     ["Invoice Date", formatDate(invoice.issued_at ?? invoice.created_at)],
     ["Currency", currencyLabel(invoice.currency)],
-    ["Invoice Total", <b>{money(invoice.currency, invoice.total)}</b>],
-    ["Total Paid", <span className="text-success">{money(invoice.currency, invoice.paid)}</span>],
-    [invoice.status === "settled" ? "Written Off" : "Outstanding", <span className={invoice.status === "settled" ? "text-violet-700" : invoice.outstanding > 0 ? "text-danger" : "text-success"}>{money(invoice.currency, invoice.status === "settled" ? invoice.written_off : invoice.outstanding)}</span>],
+    ...(invoice.visits.length > 1 ? invoice.visits.map((visit, index) => [`Visit ${index + 1} Total`, <span className="tabular-nums" title={visit.visit_number}>{money(invoice.currency, visit.subtotal)}</span>] as [string, ReactNode]) : []),
+    ["Invoice Total", <b className="tabular-nums">{money(invoice.currency, invoice.total)}</b>],
+    ["Total Paid", <span className="tabular-nums text-success">{money(invoice.currency, invoice.paid)}</span>],
+    [settled ? "Written Off" : "Outstanding Balance", <span className={`tabular-nums ${settled ? "text-violet-700" : invoice.outstanding > 0 ? "text-danger" : "text-success"}`}>{money(invoice.currency, settled ? invoice.written_off : invoice.outstanding)}</span>],
     ["Payment Status", <span className={`inline-flex rounded-md px-2 py-0.5 text-xs font-bold ${look.tone}`}>{look.text}</span>],
   ];
+  const recorded = invoice.payments.filter((payment) => payment.status === "recorded");
   return (
     <aside className="space-y-3">
       <section className="rounded-2xl border border-line bg-surface p-4 shadow-card">
-        <h3 className="flex items-center gap-2 text-base font-bold text-ink"><span className="text-blue"><DocGlyph /></span>Linked Invoice</h3>
+        <h3 className="flex items-center gap-2 text-base font-bold text-ink"><span className="text-blue"><DocGlyph /></span>Invoice Summary</h3>
         <dl className="mt-3 divide-y divide-line-soft text-sm">
           {rows.map(([key, value]) => (
             <div key={key} className="flex items-center justify-between gap-3 py-1.5">
@@ -535,10 +892,6 @@ function InvoiceSummary({
           {invoice.status === "draft" && can.edit_invoice ? (
             <button type="button" className={primary} disabled={busy} onClick={onIssue}>Issue invoice</button>
           ) : null}
-          <div className="grid grid-cols-2 gap-2">
-            <button type="button" className={`${secondary} h-9 px-2 text-xs`} onClick={() => printInvoice(invoice, record, false)}><EyeGlyph />Preview</button>
-            <button type="button" className={`${secondary} h-9 px-2 text-xs`} onClick={() => printInvoice(invoice, record, true)} title="Choose “Save as PDF” to download"><PrintGlyph />Print / PDF</button>
-          </div>
           {invoice.status === "issued" && can.finance && invoice.outstanding > 0 ? (
             <button type="button" className={`${secondary} h-9 text-xs`} disabled={busy} onClick={onSettle}>Settle without full payment</button>
           ) : null}
@@ -553,8 +906,140 @@ function InvoiceSummary({
       {invoice.status === "draft" ? (
         <p className="rounded-xl border border-warning-line bg-warning-soft px-3 py-2 text-xs text-warning">Draft: review the items, then issue the invoice to start taking payments.</p>
       ) : null}
+      {can.view_payments ? (
+        <section className="rounded-2xl border border-line bg-surface p-4 shadow-card">
+          <h3 className="flex items-center gap-2 text-base font-bold text-ink"><span className="text-blue"><CardGlyph /></span>Payment History</h3>
+          {recorded.length ? (
+            <table className="mt-2 w-full text-xs">
+              <thead className="text-left text-muted-strong">
+                <tr className="border-b border-line-soft">
+                  <th className="py-1.5 pr-2 font-semibold">#</th>
+                  <th className="py-1.5 pr-2 font-semibold">Payment No.</th>
+                  <th className="py-1.5 pr-2 font-semibold">Date &amp; Time</th>
+                  <th className="py-1.5 text-right font-semibold">Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recorded.map((payment, index) => (
+                  <tr key={payment.id} className="border-b border-line-soft last:border-0">
+                    <td className="py-1.5 pr-2 text-muted">{index + 1}</td>
+                    <td className="py-1.5 pr-2 font-semibold text-ink">{payment.payment_number}</td>
+                    <td className="py-1.5 pr-2 text-muted-strong">{formatWhen(payment.received_at)}</td>
+                    <td className="py-1.5 text-right font-bold tabular-nums text-ink">{money(payment.currency, payment.amount)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : <p className="mt-2 text-xs text-muted">No payments recorded yet.</p>}
+          {onShowPayments && invoice.status !== "draft" ? <button type="button" className="mt-2 text-xs font-semibold text-blue hover:underline" onClick={onShowPayments}>Open Payments →</button> : null}
+        </section>
+      ) : null}
     </aside>
   );
+}
+
+/* ───────────────────────── PDF ───────────────────────── */
+
+async function invoicePdfUrl(token: string, invoiceId: string) {
+  const response = await fetch(`/api/invoices/${invoiceId}/pdf`, { headers: { authorization: `Bearer ${token}` } });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as { message?: string };
+    throw new Error(body.message ?? "The PDF could not be created");
+  }
+  return URL.createObjectURL(await response.blob());
+}
+
+function downloadUrl(url: string, filename: string) {
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+function printUrl(url: string) {
+  const frame = document.createElement("iframe");
+  frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
+  frame.src = url;
+  frame.onload = () => {
+    setTimeout(() => {
+      try {
+        frame.contentWindow?.focus();
+        frame.contentWindow?.print();
+      } catch {
+        window.open(url, "_blank");
+      }
+    }, 300);
+  };
+  document.body.append(frame);
+  setTimeout(() => {
+    frame.remove();
+    URL.revokeObjectURL(url);
+  }, 120_000);
+}
+
+function PdfPreview({ token, invoice, onClose }: { token: string; invoice: Invoice; onClose: () => void }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const urlRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    invoicePdfUrl(token, invoice.id)
+      .then((value) => {
+        if (cancelled) return URL.revokeObjectURL(value);
+        urlRef.current = value;
+        setUrl(value);
+      })
+      .catch((caught) => setError(messageOf(caught)));
+    return () => {
+      cancelled = true;
+      if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+    };
+  }, [token, invoice.id, invoice.updated_at]);
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") onClose();
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  return createPortal(
+    <div className="triage-dialog-backdrop fixed inset-0 z-[90] grid place-items-center bg-shell/60 p-3 backdrop-blur-[2px] sm:p-6" role="presentation" onMouseDown={onClose}>
+      <div className="triage-dialog-panel flex h-full max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-surface shadow-dialog" role="dialog" aria-modal="true" aria-label={`Preview ${invoice.invoice_number}`} onMouseDown={(event) => event.stopPropagation()}>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-soft px-4 py-3">
+          <p className="flex items-center gap-2 font-bold text-ink"><span className="text-blue"><EyeGlyph /></span>Preview · {invoice.invoice_number}</p>
+          <div className="flex gap-2">
+            <button type="button" className={`${secondary} h-9 gap-2 px-3 py-0 text-xs`} disabled={!url} onClick={() => url && printUrl(url)}><PrintGlyph />Print</button>
+            <button type="button" className={`${secondary} h-9 gap-2 px-3 py-0 text-xs`} disabled={!url} onClick={() => url && downloadUrl(url, `${invoice.invoice_number}.pdf`)}><DownloadGlyph />Download PDF</button>
+            <button type="button" className={`${primary} h-9 px-4 py-0 text-xs`} onClick={onClose}>Close</button>
+          </div>
+        </div>
+        <div className="min-h-0 flex-1 bg-surface-3">
+          {error ? <p className="p-6 text-sm text-danger">{error}</p> : url ? <iframe title={`Invoice ${invoice.invoice_number}`} src={`${url}#view=FitH`} className="h-full w-full border-0" /> : <p className="p-10 text-center text-sm text-muted">Preparing the invoice…</p>}
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+function ageOf(birthdate: string | null) {
+  if (!birthdate) return null;
+  const born = new Date(birthdate);
+  if (Number.isNaN(born.getTime())) return null;
+  const now = new Date();
+  let age = now.getFullYear() - born.getFullYear();
+  if (now.getMonth() < born.getMonth() || (now.getMonth() === born.getMonth() && now.getDate() < born.getDate())) age -= 1;
+  return age;
+}
+
+function statusLabel(status: string) {
+  return status.replace(/_/g, " ").replace(/^\w/, (letter) => letter.toUpperCase());
 }
 
 /* ───────────────────────── payments ───────────────────────── */
@@ -990,48 +1475,6 @@ function openPrintable(html: string, autoPrint: boolean) {
   popup.document.close();
 }
 
-export function printInvoice(invoice: Invoice, record: VisitRecord, autoPrint: boolean) {
-  const origin = window.location.origin;
-  const charged = invoice.lines.filter((line) => !line.excluded);
-  let index = 0;
-  const rows = groupLines(charged).map(([group, lines]) => `
-    <tr class="group"><td colspan="6">${escapeHtml(group)}</td></tr>
-    ${lines.map((line) => `<tr><td>${++index}</td><td>${escapeHtml(line.code || "—")}</td><td>${escapeHtml(line.description)}</td><td class="num">${line.quantity}</td><td class="num">${money(invoice.currency, line.unit_price)}</td><td class="num">${money(invoice.currency, line.amount)}</td></tr>`).join("")}
-  `).join("");
-  const look = statusLook[invoice.payment_status];
-  const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Invoice ${escapeHtml(invoice.invoice_number)}</title><style>${printStyles}</style></head><body><div class="page">
-    <div class="top">
-      <img class="logo" src="${origin}/yaren-logo-gold.png" alt="YAREN Healthcare">
-      <div><h1>${invoice.status === "draft" ? "Draft Invoice" : "Invoice"}</h1>
-        <div class="meta"><div><b>${escapeHtml(invoice.invoice_number)}</b></div><div>Date: ${formatDate(invoice.issued_at ?? invoice.created_at)}</div><div>Currency: ${currencyLabel(invoice.currency)}</div><div><span class="badge">${look.text}</span></div></div>
-      </div>
-    </div>
-    <div class="cols">
-      <div><h3>Bill To</h3><table>
-        <tr><td>Patient:</td><td>${escapeHtml(invoice.patient_name)}</td></tr>
-        <tr><td>MRN:</td><td>${escapeHtml(invoice.patient_mrn)}</td></tr>
-        ${invoice.patient_nationality ? `<tr><td>Nationality:</td><td>${escapeHtml(invoice.patient_nationality)}</td></tr>` : ""}
-      </table></div>
-      <div><h3>Visit</h3><table>
-        <tr><td>Visit No.:</td><td>${escapeHtml(invoice.visit_number)}</td></tr>
-        <tr><td>Visit Date:</td><td>${formatDate(invoice.visit_date)}</td></tr>
-        <tr><td>Clinic:</td><td>${escapeHtml(invoice.clinic_name)}</td></tr>
-        ${record.doctor ? `<tr><td>Doctor:</td><td>${escapeHtml(record.doctor.name)}</td></tr>` : ""}
-      </table></div>
-    </div>
-    <table class="items"><thead><tr><th>#</th><th>Code</th><th>Service / Description</th><th class="num">Qty</th><th class="num">Unit Price</th><th class="num">Amount</th></tr></thead><tbody>${rows}</tbody></table>
-    <table class="totals">
-      <tr class="grand"><td>Invoice Total</td><td>${money(invoice.currency, invoice.total)}</td></tr>
-      <tr><td>Total Paid</td><td>${money(invoice.currency, invoice.paid)}</td></tr>
-      ${invoice.status === "settled" ? `<tr><td>Written off</td><td>${money(invoice.currency, invoice.written_off)}</td></tr>` : ""}
-      <tr class="due"><td>Balance Due</td><td>${money(invoice.currency, invoice.outstanding)}</td></tr>
-    </table>
-    ${invoice.payments.filter((payment) => payment.status === "recorded").length ? `<p class="note"><b>Payments:</b> ${invoice.payments.filter((payment) => payment.status === "recorded").map((payment) => `${escapeHtml(payment.payment_number)} · ${formatWhen(payment.received_at)} · ${money(payment.currency, payment.amount)}${payment.currency !== invoice.currency ? ` (${money(invoice.currency, payment.invoice_amount)})` : ""} · ${methodLabels[payment.method]}`).join("; ")}</p>` : ""}
-    ${footerHtml(record)}
-  </div></body></html>`;
-  openPrintable(html, autoPrint);
-}
-
 function printReceipt(invoice: Invoice, payment: InvoicePayment, record: VisitRecord) {
   const origin = window.location.origin;
   const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Receipt ${escapeHtml(payment.payment_number)}</title><style>${printStyles}</style></head><body><div class="page">
@@ -1046,7 +1489,7 @@ function printReceipt(invoice: Invoice, payment: InvoicePayment, record: VisitRe
       </table></div>
       <div><h3>For</h3><table>
         <tr><td>Invoice:</td><td>${escapeHtml(invoice.invoice_number)}</td></tr>
-        <tr><td>Visit:</td><td>${escapeHtml(invoice.visit_number)}</td></tr>
+        <tr><td>${invoice.visits.length > 1 ? "Visits" : "Visit"}:</td><td>${escapeHtml(invoice.visits.map((visit) => visit.visit_number).join(", ") || invoice.visit_number)}</td></tr>
       </table></div>
     </div>
     <table class="totals" style="margin:16px 0 0;width:100%">
@@ -1105,18 +1548,6 @@ function BillingTitle() {
   return <h3 className="flex items-center gap-2 text-lg font-bold text-ink"><span className="text-blue"><DocGlyph /></span>Charges &amp; Billing</h3>;
 }
 
-function Kpi({ icon, label: title, value, tone }: { icon: ReactNode; label: string; value: string; tone: string }) {
-  return (
-    <div className="flex items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3 shadow-card">
-      <span className="text-blue">{icon}</span>
-      <div className="min-w-0">
-        <p className="text-xs font-medium text-muted-strong">{title}</p>
-        <p className={`truncate text-xl font-bold tabular-nums ${tone}`}>{value}</p>
-      </div>
-    </div>
-  );
-}
-
 function TabButton({ active, onClick, icon, label: text }: { active: boolean; onClick: () => void; icon: ReactNode; label: string }) {
   return (
     <button type="button" role="tab" aria-selected={active} className={`-mb-px inline-flex items-center gap-2 rounded-t-xl border px-4 py-2 text-sm font-semibold ${active ? "border-line border-b-surface bg-surface text-blue" : "border-transparent text-muted-strong hover:text-ink"}`} onClick={onClick}>
@@ -1142,3 +1573,19 @@ const ClipGlyph = () => <Glyph><path d="M20 11.5l-8 8a5 5 0 0 1-7-7l8.5-8.5a3.3 
 const EyeGlyph = () => <Glyph><path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" /><circle cx="12" cy="12" r="2.8" /></Glyph>;
 const CheckGlyph = () => <Glyph><path d="M5 12.5l4.5 4.5L19 7.5" /></Glyph>;
 const PrintGlyph = () => <Glyph><path d="M7 9V4h10v5" /><rect x="4" y="9" width="16" height="7" rx="1.5" /><path d="M7 14h10v6H7z" /></Glyph>;
+const DownloadGlyph = () => <Glyph><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5" /><path d="M4.5 19.5h15" /></Glyph>;
+const CopyGlyph = () => <Glyph><rect x="8.5" y="8.5" width="11" height="11" rx="2" /><path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5" /></Glyph>;
+const LinkGlyph = () => <Glyph><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1" /><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1" /></Glyph>;
+const CalendarGlyph = () => <Glyph><rect x="3.5" y="4.5" width="17" height="16" rx="2" /><path d="M16 2.5v4M8 2.5v4M3.5 10h17" /></Glyph>;
+const ChevronGlyph = () => <Glyph><path d="M9 6l6 6-6 6" /></Glyph>;
+const ClinicGlyph = () => <Glyph><path d="M4 20.5V8l8-4.5L20 8v12.5" /><path d="M3 20.5h18M12 9.5v5M9.5 12h5" /></Glyph>;
+
+const categoryPaths: Record<InvoiceCategory, ReactNode> = {
+  professional: <><path d="M5 3H4a2 2 0 0 0-2 2v5a6 6 0 0 0 12 0V5a2 2 0 0 0-2-2h-1" /><path d="M8 16v.5a5.5 5.5 0 0 0 11 0V13" /><circle cx="19" cy="11" r="2" /></>,
+  procedures: <><rect x="8" y="2.5" width="8" height="4" rx="1" /><path d="M16 4.5h2a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2h2" /></>,
+  investigations: <><path d="M10 2.5v7L4.5 19a2 2 0 0 0 1.7 3h11.6a2 2 0 0 0 1.7-3L14 9.5v-7" /><path d="M8.5 2.5h7M7 16h10" /></>,
+  medications: <><path d="M10.5 20.5l10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7z" /><path d="M8.5 8.5l7 7" /></>,
+};
+function CategoryGlyph({ category }: { category: InvoiceCategory }) {
+  return <Glyph>{categoryPaths[category]}</Glyph>;
+}
