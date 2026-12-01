@@ -38,6 +38,10 @@ import { VisitViewPage } from "./pages/VisitViewPage";
 import { ProfileAvatar, ProfilePage } from "./pages/ProfilePage";
 import { UserFormPage } from "./pages/UserFormPage";
 import { UserPermissionsPage } from "./pages/UserPermissionsPage";
+import {
+  DividendsPage, FinancialStatementsPage, InvestmentPage, OwnershipPage, PaymentsPage, PerformancePage,
+  ShareholderDashboardPage, ShareholderProfilePage, shareholderScreens,
+} from "./pages/mockups/ShareholderPortalPages";
 import { UsersPage } from "./pages/UsersPage";
 import { UserViewPage } from "./pages/UserViewPage";
 import { ActiveClinicProvider, ClinicSwitcher, useActiveClinic } from "./ClinicWorkspace";
@@ -153,6 +157,15 @@ export function App() {
           <Route path="/roles/new" element={<RoleFormPage token={session.token} />} />
           <Route path="/roles/:id/edit" element={<RoleFormPage token={session.token} />} />
           <Route path="/roles/:id" element={<RoleViewPage token={session.token} actor={session.user} />} />
+          <Route path="/mockups/shareholder" element={<Navigate to="/mockups/shareholder/dashboard" replace />} />
+          <Route path="/mockups/shareholder/dashboard" element={<ShareholderDashboardPage />} />
+          <Route path="/mockups/shareholder/ownership" element={<OwnershipPage />} />
+          <Route path="/mockups/shareholder/investment" element={<InvestmentPage />} />
+          <Route path="/mockups/shareholder/dividends" element={<DividendsPage />} />
+          <Route path="/mockups/shareholder/payments" element={<PaymentsPage />} />
+          <Route path="/mockups/shareholder/performance" element={<PerformancePage />} />
+          <Route path="/mockups/shareholder/financials" element={<FinancialStatementsPage />} />
+          <Route path="/mockups/shareholder/profile" element={<ShareholderProfilePage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </AppShell>
@@ -258,6 +271,16 @@ function AppShell({
             {canAct(user, "activity", "view") ? <NavLink to="/activity" className={navClass}><ActivityIcon />Activity</NavLink> : null}
             {canManageSettings(user) ? <NavLink to="/settings" className={navClass}><SettingsIcon />General settings</NavLink> : null}
             {canAct(user, "invoice", "view") || canAct(user, "finance", "update") ? <NavLink to="/exchange-rates" className={navClass}><RatesIcon />Exchange rates</NavLink> : null}
+          </NavSection>
+          <NavSection title="Mockups">
+            <NavLink to="/mockups/shareholder/dashboard" className={() => navClass({ isActive: pathname.startsWith("/mockups/shareholder") })}><MockupIcon />Shareholder Portal</NavLink>
+            {pathname.startsWith("/mockups/shareholder") ? (
+              <div className="ml-5 grid gap-0.5 border-l border-white/15 pl-2">
+                {shareholderScreens.map((screen) => (
+                  <NavLink key={screen.path} to={`/mockups/shareholder/${screen.path}`} className={subNavClass}>{screen.label}</NavLink>
+                ))}
+              </div>
+            ) : null}
           </NavSection>
         </nav>
         <div className="mt-4 flex items-center gap-3 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5">
@@ -621,6 +644,10 @@ function NavSection({ title, show = true, children }: { title: string; show?: bo
   );
 }
 
+function subNavClass({ isActive }: { isActive: boolean }) {
+  return `block rounded-md px-3 py-1.5 text-[13px] transition-colors ${isActive ? "bg-white/15 font-semibold text-white" : "text-white/60 hover:bg-white/10 hover:text-white"}`;
+}
+
 function navClass({ isActive }: { isActive: boolean }) {
   return `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${isActive ? "bg-blue text-white shadow-[inset_3px_0_0_0_var(--gold)]" : "text-white/70 hover:bg-white/10 hover:text-white"}`;
 }
@@ -640,6 +667,10 @@ function heading(pathname: string) {
   if (section === "settings") return "General settings";
   if (section === "services") return "Clinic Services";
   if (section === "medications") return "Medications";
+  if (section === "mockups") {
+    const screen = shareholderScreens.find((item) => item.path === action);
+    return screen ? `Mockups · ${screen.label}` : "Mockups";
+  }
   if (section === "roles") {
     if (!id) return "Roles";
     if (id === "new") return "New role";
@@ -686,6 +717,10 @@ function CloseIcon() {
 
 function RolesIcon() {
   return <Icon><path d="M8 11V8a4 4 0 0 1 8 0v3" /><rect x="6" y="11" width="12" height="9" rx="2" /></Icon>;
+}
+
+function MockupIcon() {
+  return <Icon><rect x="3" y="4" width="18" height="14" rx="2" /><path d="M3 8h18" /><path d="M8 21h8" /><path d="M7 12h4M7 15h7" /></Icon>;
 }
 
 function RatesIcon() {
