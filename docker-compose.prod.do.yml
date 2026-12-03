@@ -1,7 +1,0 @@
-# DigitalOcean override: join the existing Caddy/proxy Docker network.
-# Usage (on the droplet):
-#   docker compose -f docker-compose.prod.yml -f docker-compose.prod.do.yml up -d --build
-networks:
-  yaren:
-    name: yaren
-    external: true

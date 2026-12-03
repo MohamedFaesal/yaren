@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Deploy Yaren production stack (API + web) with Docker Compose.
+# Public HTTPS is handled by host Nginx → 127.0.0.1:8080
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -49,20 +50,27 @@ echo "==> Building and starting production services"
 "${COMPOSE[@]}" up -d --build --remove-orphans
 
 echo "==> Waiting for API health"
+healthy=0
 for _ in $(seq 1 40); do
   if "${COMPOSE[@]}" exec -T api node -e "fetch('http://127.0.0.1:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))" >/dev/null 2>&1; then
     echo "API is healthy"
+    healthy=1
     break
   fi
   sleep 2
 done
+if [[ "$healthy" -ne 1 ]]; then
+  echo "error: API did not become healthy in time" >&2
+  "${COMPOSE[@]}" logs --tail=80 api || true
+  exit 1
+fi
 
 echo "==> Service status"
 "${COMPOSE[@]}" ps
 
 echo
 echo "Deployed."
-echo "  API:  http://api:3000  (Docker network \"yaren\")"
-echo "  Web:  http://web:80   (point Caddy / reverse proxy here)"
-echo "  Logs: pnpm exec docker compose -f docker-compose.prod.yml logs -f"
-echo "  Stop: pnpm prod:down"
+echo "  App (local): http://127.0.0.1:8080"
+echo "  Public:      Nginx → 127.0.0.1:8080 (see deploy/nginx/operation.yaren.health.conf)"
+echo "  Logs:        docker compose -f docker-compose.prod.yml logs -f"
+echo "  Stop:        pnpm prod:down"

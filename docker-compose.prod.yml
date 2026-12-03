@@ -33,10 +33,9 @@ services:
       context: .
       dockerfile: Dockerfile
       target: web
-    # Do not bind host :80/:443 — Caddy already owns those.
-    # Caddy should reverse_proxy to http://web:80 on the shared network.
-    expose:
-      - "80"
+    # Host nginx (or certbot) terminates TLS and proxies here.
+    ports:
+      - "127.0.0.1:8080:80"
     depends_on:
       api:
         condition: service_healthy
@@ -47,8 +46,6 @@ services:
 networks:
   yaren:
     name: yaren
-    # Set true if Caddy already created this network:
-    # external: true
 
 volumes:
   yaren_uploads:

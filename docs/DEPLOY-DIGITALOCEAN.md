@@ -1,95 +1,75 @@
-# Deploy Yaren on DigitalOcean (Docker)
+# Deploy Yaren on DigitalOcean (Docker + host Nginx)
 
-Stack on the droplet: **API + web** containers. Use **DigitalOcean Managed PostgreSQL** for the database and **Caddy** (or another reverse proxy) on the same Docker network (`yaren`) for HTTPS.
+Stack:
 
-## 1. Droplet
+- **Docker**: `api` + `web` (web already proxies `/api` and `/uploads` to the API)
+- **Host Nginx**: public `80`/`443` for `operation.yaren.health`, proxies to `127.0.0.1:8080`
+- **Certbot**: HTTPS certificates
+- **Managed PostgreSQL**: set in `.env.production`
 
-1. Create an Ubuntu droplet (2 GB+ recommended).
-2. Install Docker:
+## 1. Droplet prep
 
 ```bash
 curl -fsSL https://get.docker.com | sh
+sudo apt update
+sudo apt install -y nginx certbot python3-certbot-nginx
 ```
 
-3. Create the shared proxy network once:
+## 2. App files
 
 ```bash
-docker network create yaren
+sudo mkdir -p /opt/yaren
+cd /opt/yaren
+# git clone …  or rsync/scp the project here
+cp .env.production.example .env.production
+nano .env.production
 ```
 
-## 2. Managed database
+Set `DATABASE_URL`, `JWT_SECRET`, and change `SEED_SUPER_ADMIN_PASSWORD`.  
+Allow this droplet’s IP in the Managed Postgres trusted sources.
 
-1. Create a DigitalOcean Managed PostgreSQL cluster.
-2. Copy the connection string into `.env.production` on the droplet as `DATABASE_URL`.
-3. Allow the droplet’s IP (or VPC) in the database trusted sources.
-
-## 3. Env on the droplet
-
-On first deploy the script creates `.env.production` from the example if missing. Edit it on the server:
-
-```bash
-ssh root@YOUR_DROPLET_IP
-nano /opt/yaren/.env.production
-```
-
-Set at least:
-
-- `DATABASE_URL` — Managed Postgres URL  
-- `JWT_SECRET` — long random secret  
-- `SEED_SUPER_ADMIN_PASSWORD` — change the default  
-
-To upload your local `.env.production` instead:
-
-```bash
-DEPLOY_HOST=YOUR_DROPLET_IP DEPLOY_ENV=1 pnpm deploy:do
-```
-
-## 4. Deploy from your laptop
-
-```bash
-DEPLOY_HOST=YOUR_DROPLET_IP pnpm deploy:do
-```
-
-Optional:
-
-```bash
-DEPLOY_HOST=YOUR_DROPLET_IP DEPLOY_USER=root DEPLOY_PATH=/opt/yaren DEPLOY_SSH_KEY=~/.ssh/id_ed25519 pnpm deploy:do
-```
-
-This rsyncs the repo and runs:
-
-```bash
-docker compose -f docker-compose.prod.yml -f docker-compose.prod.do.yml up -d --build
-```
-
-## 5. Caddy (HTTPS)
-
-Join Caddy to the `yaren` network and reverse-proxy to the containers. Example site block:
-
-```caddy
-your.domain.com {
-  encode gzip
-  reverse_proxy /api* api:3000
-  reverse_proxy /uploads* api:3000
-  reverse_proxy web:80
-}
-```
-
-Web is not published on the host ports; only Caddy should listen on 80/443.
-
-## 6. Useful commands on the droplet
+## 3. Start containers
 
 ```bash
 cd /opt/yaren
-docker compose -f docker-compose.prod.yml -f docker-compose.prod.do.yml ps
-docker compose -f docker-compose.prod.yml -f docker-compose.prod.do.yml logs -f
-docker compose -f docker-compose.prod.yml -f docker-compose.prod.do.yml down
+docker compose -f docker-compose.prod.yml up -d --build
+docker compose -f docker-compose.prod.yml ps
 ```
 
-## Local-only Docker deploy
+Web listens only on localhost:8080.
 
-If you are already on the server:
+## 4. Nginx site
 
 ```bash
-pnpm deploy
+sudo cp /opt/yaren/deploy/nginx/operation.yaren.health.conf /etc/nginx/sites-available/operation.yaren.health
+sudo ln -sf /etc/nginx/sites-available/operation.yaren.health /etc/nginx/sites-enabled/
+sudo rm -f /etc/nginx/sites-enabled/default
+sudo nginx -t
+sudo systemctl reload nginx
+```
+
+## 5. DNS + HTTPS
+
+Point `operation.yaren.health` A record to the droplet IP, then:
+
+```bash
+sudo certbot --nginx -d operation.yaren.health
+```
+
+Certbot will edit the same site file and enable HTTPS.
+
+## 6. Updates later
+
+```bash
+cd /opt/yaren
+git pull   # or re-rsync
+docker compose -f docker-compose.prod.yml up -d --build
+```
+
+## Useful checks
+
+```bash
+curl -I http://127.0.0.1:8080/
+curl -I https://operation.yaren.health/
+docker compose -f docker-compose.prod.yml logs -f api
 ```
