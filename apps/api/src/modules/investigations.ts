@@ -1,7 +1,8 @@
 import type { FastifyInstance } from "fastify";
 import type pg from "pg";
+import { z } from "zod";
 import { ApplicationError } from "@yaren/shared-kernel";
-import { authenticate } from "../http.js";
+import { authenticate, parse } from "../http.js";
 import {
   listVisitInvestigations,
   maybeCompleteVisitInvestigations,
@@ -10,20 +11,35 @@ import {
 import { can, canList, loadAccess, workspaceClinicOptionsWhere } from "../permissions.js";
 import { removeUpload, saveInvestigationResult } from "../uploads.js";
 import { changed, noteActivity } from "./activity.js";
+import { assertSendLab, userBelongsToLab } from "./labs.js";
+
+const sendLabSchema = z.object({
+  lab_id: z.string().uuid("Choose a laboratory"),
+});
 
 type Db = pg.Pool | pg.PoolClient;
 
 export function registerInvestigations(app: FastifyInstance, pool: pg.Pool) {
   app.get("/api/investigations", { preHandler: authenticate }, async (request) => {
     const access = await loadAccess(pool, request.user);
-    if (!canList(access, "triage") && !canList(access, "visit")) {
+    const isLabStaff = request.user.role === "Lab Staff";
+    const isAdmin = request.user.type === "super-admin" || request.user.type === "admin";
+    if (!isAdmin && !isLabStaff && !canList(access, "triage") && !canList(access, "visit")) {
       throw new ApplicationError(403, "forbidden", "You cannot view investigations");
     }
     const query = readVisitListQuery(request.query);
     const values: unknown[] = [];
     const baseClauses = [`v.deleted_at IS NULL`, `p.deleted_at IS NULL`];
+    if (isLabStaff && !isAdmin) {
+      values.push(request.user.sub);
+      baseClauses.push(`EXISTS (
+        SELECT 1 FROM patient_visit_investigations li
+        JOIN lab_users lu ON lu.lab_id = li.lab_id AND lu.user_id = $${values.length}
+        WHERE li.visit_id = v.id AND li.lab_id IS NOT NULL
+      )`);
+    }
     const workspace = workspaceClinicOptionsWhere(access);
-    if (workspace && !workspace.allClinics) {
+    if (workspace && !workspace.allClinics && !(isLabStaff && !isAdmin)) {
       values.push(workspace.params[0]);
       baseClauses.push(`v.clinic_id = ANY($${values.length}::uuid[])`);
     }
@@ -278,6 +294,7 @@ export function registerInvestigations(app: FastifyInstance, pool: pg.Pool) {
 
   app.post("/api/investigations/:id/send", { preHandler: authenticate }, async (request) => {
     const { id } = request.params as { id: string };
+    const body = parse(sendLabSchema, request.body ?? {});
     const row = await loadInvestigation(pool, id);
     await assertNurseAction(pool, request, row);
     const allowed = row.requires_collection ? row.status === "collected" : row.status === "ordered";
@@ -290,17 +307,21 @@ export function registerInvestigations(app: FastifyInstance, pool: pg.Pool) {
           : "Only ordered imaging studies can be sent",
       );
     }
+    const lab = await assertSendLab(pool, body.lab_id, row.clinic_id);
     await pool.query(
       `UPDATE patient_visit_investigations
-       SET status = 'sent', sent_at = now(), sent_by = $2, updated_at = now()
+       SET status = 'sent', sent_at = now(), sent_by = $2, lab_id = $3, updated_at = now()
        WHERE id = $1`,
-      [id, request.user.sub],
+      [id, request.user.sub, lab.id],
     );
     noteActivity(request, {
       entity: "patient",
       entityId: row.patient_id,
-      summary: `Sent ${row.name} to lab for ${row.patient_name}`,
-      changes: [changed("Investigation status", row.status === "collected" ? "Collected" : "Ordered", "Sent")].filter((item) => item !== null),
+      summary: `Sent ${row.name} to ${lab.name} for ${row.patient_name}`,
+      changes: [
+        changed("Investigation status", row.status === "collected" ? "Collected" : "Ordered", "Sent"),
+        changed("Laboratory", null, lab.name),
+      ].filter((item) => item !== null),
     });
     return presentInvestigationRow(await loadInvestigation(pool, id));
   });
@@ -326,23 +347,25 @@ export function registerInvestigations(app: FastifyInstance, pool: pg.Pool) {
 
   app.post("/api/visits/:visitId/investigations/send", { preHandler: authenticate }, async (request) => {
     const { visitId } = request.params as { visitId: string };
+    const body = parse(sendLabSchema, request.body ?? {});
     const visit = await findVisitById(pool, visitId);
     await assertNurseAction(pool, request, visit);
+    const lab = await assertSendLab(pool, body.lab_id, visit.clinic_id);
     const result = await pool.query(
       `UPDATE patient_visit_investigations
-       SET status = 'sent', sent_at = now(), sent_by = $2, updated_at = now()
+       SET status = 'sent', sent_at = now(), sent_by = $2, lab_id = $3, updated_at = now()
        WHERE visit_id = $1
          AND (
            (requires_collection AND status = 'collected')
            OR (NOT requires_collection AND status = 'ordered')
          )
        RETURNING id`,
-      [visitId, request.user.sub],
+      [visitId, request.user.sub, lab.id],
     );
     noteActivity(request, {
       entity: "patient",
       entityId: visit.patient_id,
-      summary: `Sent ${result.rowCount ?? 0} investigation(s) to lab for ${visit.patient_name}`,
+      summary: `Sent ${result.rowCount ?? 0} investigation(s) to ${lab.name} for ${visit.patient_name}`,
     });
     return { items: await listVisitInvestigations(pool, visitId), updated: result.rowCount ?? 0 };
   });
@@ -447,14 +470,24 @@ async function assertNurseAction(
 async function assertResultUpload(
   pool: pg.Pool,
   request: { user: { sub: string; type: string; role: string } },
-  row: { clinic_id: string; patient_added_by: string },
+  row: { clinic_id: string; patient_added_by: string; lab_id?: string | null; assigned_nurse_id?: string | null },
 ) {
   const isAdmin = request.user.type === "super-admin" || request.user.type === "admin";
-  if (isAdmin || request.user.role === "Nurse") {
+  if (isAdmin) {
     await assertNurseAction(pool, request, row);
     return;
   }
-  throw new ApplicationError(403, "forbidden", "Only a nurse or admin can upload investigation results");
+  if (request.user.role === "Lab Staff") {
+    const allowed = await userBelongsToLab(pool, request.user.sub, row.lab_id);
+    if (!allowed) throw new ApplicationError(403, "forbidden", "You can only upload results for laboratories you are assigned to");
+    return;
+  }
+  // Legacy rows without a lab stay nurse-uploadable; once a lab is set, Lab Staff must upload.
+  if (request.user.role === "Nurse" && !row.lab_id) {
+    await assertNurseAction(pool, request, row);
+    return;
+  }
+  throw new ApplicationError(403, "forbidden", "Only lab staff or an admin can upload investigation results");
 }
 
 async function loadInvestigation(db: Db, id: string) {
@@ -490,6 +523,7 @@ async function loadInvestigation(db: Db, id: string) {
     name: String(row.name),
     status: String(row.status),
     requires_collection: Boolean(row.requires_collection),
+    lab_id: typeof row.lab_id === "string" ? row.lab_id : null,
     assigned_nurse_id: typeof row.assigned_nurse_id === "string" ? row.assigned_nurse_id : null,
     result_file_path: typeof row.result_file_path === "string" ? row.result_file_path : null,
   };

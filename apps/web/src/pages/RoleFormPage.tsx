@@ -9,6 +9,7 @@ const resources = [
   { id: "user", label: "Users" },
   { id: "hotel", label: "Hotels" },
   { id: "hospital", label: "Hospitals" },
+  { id: "lab", label: "Laboratories" },
   { id: "clinic", label: "Clinics" },
   { id: "patient", label: "Patients" },
   { id: "visit", label: "Visits" },

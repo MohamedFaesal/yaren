@@ -29,6 +29,7 @@ import {
   NursingTasksPanel,
   RecordMonitoringModal,
   SampleCollectionCard,
+  SendToLabDialog,
   TestsOrderedModal,
 } from "./NurseDashboardPanels";
 import { ConfirmDialog, danger, field, formatWhen, label, messageOf, primary, secondary } from "./ui";
@@ -117,7 +118,11 @@ export function TriagePage({ token, actor }: { token: string; actor: User }) {
   const [sampleItems, setSampleItems] = useState<SampleCollectionItem[]>([]);
   const [sampleLoading, setSampleLoading] = useState(false);
   const [sampleBusy, setSampleBusy] = useState<string | null>(null);
-  const [bulkSample, setBulkSample] = useState<{ item: SampleCollectionItem; kind: "collect" | "send" } | null>(null);
+  const [bulkSample, setBulkSample] = useState<SampleCollectionItem | null>(null);
+  const [sendLabPrompt, setSendLabPrompt] = useState<{
+    item: SampleCollectionItem;
+    investigation?: EncounterInvestigation | null;
+  } | null>(null);
   const [nurseSummary, setNurseSummary] = useState<NurseDashboardSummary>({
     waiting_for_triage: 0,
     triage_in_progress: 0,
@@ -527,10 +532,14 @@ export function TriagePage({ token, actor }: { token: string; actor: User }) {
     }
   }
 
-  async function sendVisit(item: SampleCollectionItem) {
+  async function sendVisit(item: SampleCollectionItem, labId: string) {
     setSampleBusy(`${item.visit_id}:send`);
     try {
-      const data = await api<{ updated: number }>(`/api/visits/${item.visit_id}/investigations/send`, { method: "POST" }, token);
+      const data = await api<{ updated: number }>(
+        `/api/visits/${item.visit_id}/investigations/send`,
+        { method: "POST", body: JSON.stringify({ lab_id: labId }) },
+        token,
+      );
       toast.success("Sent to lab", `${data.updated} test${data.updated === 1 ? "" : "s"} sent for ${item.patient_name}.`);
       refreshNursePanels();
     } catch (caught) {
@@ -540,10 +549,14 @@ export function TriagePage({ token, actor }: { token: string; actor: User }) {
     }
   }
 
-  async function sendInvestigation(item: SampleCollectionItem, investigation: EncounterInvestigation) {
+  async function sendInvestigation(item: SampleCollectionItem, investigation: EncounterInvestigation, labId: string) {
     setSampleBusy(`${item.visit_id}:send:${investigation.id}`);
     try {
-      await api(`/api/investigations/${investigation.id}/send`, { method: "POST" }, token);
+      await api(
+        `/api/investigations/${investigation.id}/send`,
+        { method: "POST", body: JSON.stringify({ lab_id: labId }) },
+        token,
+      );
       toast.success("Sent to lab", `${investigation.name} sent for ${item.patient_name}.`);
       refreshNursePanels();
     } catch (caught) {
@@ -738,8 +751,8 @@ export function TriagePage({ token, actor }: { token: string; actor: User }) {
           now={now}
           busyId={sampleBusy}
           onViewTests={openTestsModal}
-          onCollect={(item) => setBulkSample({ item, kind: "collect" })}
-          onSend={(item) => setBulkSample({ item, kind: "send" })}
+          onCollect={(item) => setBulkSample(item)}
+          onSend={(item) => setSendLabPrompt({ item })}
         />
         <MonitoringPanel
           items={monitorItems}
@@ -756,25 +769,45 @@ export function TriagePage({ token, actor }: { token: string; actor: User }) {
         className="z-[80]"
         tone="primary"
         eyebrow="Confirm"
-        title={bulkSample?.kind === "collect"
-          ? `Mark ${bulkSample.item.collectable_count} sample${bulkSample.item.collectable_count === 1 ? "" : "s"} as collected?`
-          : `Send ${bulkSample?.item.sendable_count ?? 0} sample${bulkSample?.item.sendable_count === 1 ? "" : "s"} to the lab?`}
-        body={bulkSample
-          ? bulkSample.kind === "collect"
-            ? `Every test still waiting for collection for ${bulkSample.item.patient_name} will be marked collected now, under your name. To do them one by one, open View tests.`
-            : `Every collected sample for ${bulkSample.item.patient_name} will be marked sent to the lab now, under your name. To send them one by one, open View tests.`
+        title={bulkSample
+          ? `Mark ${bulkSample.collectable_count} sample${bulkSample.collectable_count === 1 ? "" : "s"} as collected?`
           : ""}
-        confirmLabel={bulkSample?.kind === "collect" ? "Mark collected" : "Send to lab"}
+        body={bulkSample
+          ? `Every test still waiting for collection for ${bulkSample.patient_name} will be marked collected now, under your name. To do them one by one, open View tests.`
+          : ""}
+        confirmLabel="Mark collected"
         cancelLabel="Cancel"
         pendingLabel="Saving…"
-        pending={sampleBusy != null && bulkSample != null && sampleBusy === `${bulkSample.item.visit_id}:${bulkSample.kind}`}
+        pending={sampleBusy != null && bulkSample != null && sampleBusy === `${bulkSample.visit_id}:collect`}
         onCancel={() => setBulkSample(null)}
         onConfirm={() => {
           if (!bulkSample) return;
-          const { item, kind } = bulkSample;
-          void (kind === "collect" ? collectVisit(item) : sendVisit(item)).finally(() => setBulkSample(null));
+          void collectVisit(bulkSample).finally(() => setBulkSample(null));
         }}
       />
+
+      {sendLabPrompt ? (
+        <SendToLabDialog
+          token={token}
+          item={sendLabPrompt.item}
+          investigation={sendLabPrompt.investigation}
+          pending={
+            sampleBusy != null
+            && (
+              sampleBusy === `${sendLabPrompt.item.visit_id}:send`
+              || (sendLabPrompt.investigation != null && sampleBusy === `${sendLabPrompt.item.visit_id}:send:${sendLabPrompt.investigation.id}`)
+            )
+          }
+          onCancel={() => setSendLabPrompt(null)}
+          onConfirm={(labId) => {
+            const prompt = sendLabPrompt;
+            const run = prompt.investigation
+              ? sendInvestigation(prompt.item, prompt.investigation, labId)
+              : sendVisit(prompt.item, labId);
+            void run.finally(() => setSendLabPrompt(null));
+          }}
+        />
+      ) : null}
 
       {testsModalItem ? (
         <TestsOrderedModal
@@ -782,10 +815,10 @@ export function TriagePage({ token, actor }: { token: string; actor: User }) {
           item={testsModalItem}
           busyId={sampleBusy}
           onClose={() => setTestsModal(null)}
-          onCollect={(item) => setBulkSample({ item, kind: "collect" })}
+          onCollect={(item) => setBulkSample(item)}
           onCollectOne={collectInvestigation}
-          onSend={(item) => setBulkSample({ item, kind: "send" })}
-          onSendOne={sendInvestigation}
+          onSend={(item) => setSendLabPrompt({ item })}
+          onSendOne={(item, investigation) => setSendLabPrompt({ item, investigation })}
         />
       ) : null}
 

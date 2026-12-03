@@ -25,6 +25,8 @@ export type PresentedInvestigation = DraftInvestigation & {
   category: string;
   status: InvestigationStatus;
   requires_collection: boolean;
+  lab_id: string | null;
+  lab_name: string | null;
   ordered_at: string | null;
   ordered_by_name: string | null;
   collected_at: string | null;
@@ -90,11 +92,13 @@ export async function materializeInvestigations(
 export async function listVisitInvestigations(db: Db, visitId: string): Promise<PresentedInvestigation[]> {
   const result = await db.query(
     `SELECT i.*,
+            l.name AS lab_name,
             o.name AS ordered_by_name,
             c.name AS collected_by_name,
             s.name AS sent_by_name,
             r.name AS result_uploaded_by_name
      FROM patient_visit_investigations i
+     LEFT JOIN labs l ON l.id = i.lab_id
      LEFT JOIN users o ON o.id = i.ordered_by
      LEFT JOIN users c ON c.id = i.collected_by
      LEFT JOIN users s ON s.id = i.sent_by
@@ -127,6 +131,8 @@ export function presentInvestigationRow(row: Record<string, unknown>): Presented
     category: typeof row.category === "string" ? row.category : "Laboratory",
     status,
     requires_collection: Boolean(row.requires_collection),
+    lab_id: typeof row.lab_id === "string" ? row.lab_id : null,
+    lab_name: typeof row.lab_name === "string" ? row.lab_name : null,
     ordered_at: iso(row.ordered_at),
     ordered_by_name: textOrNull(row.ordered_by_name),
     collected_at: iso(row.collected_at),

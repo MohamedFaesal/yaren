@@ -270,7 +270,7 @@ export function typeLabel(type: string) {
   return "Staff";
 }
 
-const roles = ["Doctor", "Nurse", "Receptionist", "Accountant", "CEO", "CTO"] as const;
+const roles = ["Doctor", "Nurse", "Receptionist", "Accountant", "CEO", "CTO", "Lab Staff"] as const;
 
 export function roleOption(role: string) {
   return { value: role, label: role, icon: <RoleIcon role={role} /> };
@@ -326,6 +326,12 @@ export function RoleIcon({ role, boxed = true }: { role: string; boxed?: boolean
           <rect x="3" y="4" width="18" height="16" rx="2" />
           <path d="M8 9l-3 3 3 3" />
           <path d="M13 15h5" />
+        </>
+      ) : role === "Lab Staff" ? (
+        <>
+          <path d="M9 3h6" />
+          <path d="M10 3v6l-4 8a3 3 0 0 0 2.6 4.5h6.8A3 3 0 0 0 18 17l-4-8V3" />
+          <path d="M9 14h6" />
         </>
       ) : (
         <circle cx="12" cy="12" r="7" />
@@ -492,6 +498,8 @@ export function ConfirmDialog({
   pendingLabel = "Deleting",
   className = "z-50",
   reason,
+  extra,
+  confirmDisabled = false,
   tone = "danger",
 }: {
   open: boolean;
@@ -514,6 +522,8 @@ export function ConfirmDialog({
     required?: boolean;
     maxLength?: number;
   };
+  extra?: ReactNode;
+  confirmDisabled?: boolean;
   /** "primary" for confirmations that are not destructive (e.g. sending samples to the lab). */
   tone?: "danger" | "primary";
 }) {
@@ -551,6 +561,7 @@ export function ConfirmDialog({
         <p className={`mt-4 text-xs font-semibold uppercase tracking-wide ${tone === "primary" ? "text-blue" : "text-danger"}`}>{eyebrow}</p>
         <h2 id="confirm-title" className="mt-1 text-xl font-bold text-ink">{title}</h2>
         <p className="mt-2 text-sm leading-6 text-muted-strong">{body}</p>
+        {extra}
         {reason ? (
           <label className="mt-4 block">
             <span className="text-xs font-semibold uppercase tracking-wide text-muted-strong">
@@ -575,7 +586,7 @@ export function ConfirmDialog({
         {error ? <p className="mt-3 text-sm text-danger">{error}</p> : null}
         <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <button type="button" className={`${secondary} w-full sm:w-auto`} onClick={onCancel} disabled={pending}>{cancelLabel}</button>
-          <button type="button" className={`${tone === "primary" ? primary : danger} w-full sm:w-auto`} onClick={onConfirm} disabled={pending || reasonMissing}>{pending ? pendingLabel : confirmLabel}</button>
+          <button type="button" className={`${tone === "primary" ? primary : danger} w-full sm:w-auto`} onClick={onConfirm} disabled={pending || reasonMissing || confirmDisabled}>{pending ? pendingLabel : confirmLabel}</button>
         </div>
       </div>
     </div>,

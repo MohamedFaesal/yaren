@@ -52,7 +52,14 @@ export function InvestigationsPage({ token, actor }: { token: string; actor: Use
   const [uploadingId, setUploadingId] = useState<string | null>(null);
   const [detailTick, setDetailTick] = useState(0);
   const fileRefs = useRef<Record<string, HTMLInputElement | null>>({});
-  const canUpload = actor.type === "super-admin" || actor.type === "admin" || actor.role === "Nurse";
+  const isAdmin = actor.type === "super-admin" || actor.type === "admin";
+  const canUploadRole = isAdmin || actor.role === "Lab Staff" || actor.role === "Nurse";
+  function canUploadTest(test: EncounterInvestigation) {
+    if (!canUploadRole) return false;
+    if (!(test.status === "sent" || test.status === "completed" || test.status === "result_uploaded" || test.result_file_url)) return false;
+    if (isAdmin || actor.role === "Lab Staff") return true;
+    return !test.lab_id;
+  }
 
   useEffect(() => {
     if (query === search) return;
@@ -295,7 +302,7 @@ export function InvestigationsPage({ token, actor }: { token: string; actor: Use
           tests={detailItems}
           loading={detailLoading}
           error={detailError}
-          canUpload={canUpload}
+          canUploadTest={canUploadTest}
           uploadingId={uploadingId}
           fileRefs={fileRefs}
           onClose={() => setSelected(null)}
@@ -312,7 +319,7 @@ function InvestigationDetailPanel({
   tests,
   loading,
   error,
-  canUpload,
+  canUploadTest,
   uploadingId,
   fileRefs,
   onClose,
@@ -323,7 +330,7 @@ function InvestigationDetailPanel({
   tests: EncounterInvestigation[];
   loading: boolean;
   error: string | null;
-  canUpload: boolean;
+  canUploadTest: (test: EncounterInvestigation) => boolean;
   uploadingId: string | null;
   fileRefs: MutableRefObject<Record<string, HTMLInputElement | null>>;
   onClose: () => void;
@@ -427,7 +434,7 @@ function InvestigationDetailPanel({
                 </td>
                 <td className="px-2 py-3">
                   <div className="flex flex-nowrap items-center gap-1">
-                    {canUpload && (test.status === "sent" || test.status === "completed" || test.status === "result_uploaded" || test.result_file_url) ? (
+                    {canUploadTest(test) ? (
                       <>
                         <input
                           ref={(node) => { fileRefs.current[test.id] = node; }}

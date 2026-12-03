@@ -384,7 +384,7 @@ export function RegisterPage({ token, actor }: { token: string; actor: User }) {
                     <input className={field} name="birthdate" type="date" value={birthdate} onChange={(event) => { setBirthdate(event.target.value); fields.clearField("birthdate"); }} required disabled={!canRegister} />
                   </Field>
                   <Field label="Nationality" error={fields.errorOf("nationality")}>
-                    <SearchSelect name="nationality" value={nationality} onChange={(value) => { setNationality(value); fields.clearField("nationality"); }} options={nationalities.map(nationalityOption)} placeholder="Search nationality" disabled={!canRegister} required />
+                    <SearchSelect name="nationality" value={nationality} onChange={(value) => { setNationality(value); fields.clearField("nationality"); }} options={nationalities.map(nationalityOption)} placeholder="Search nationality" disabled={!canRegister} fixedMenu required />
                   </Field>
                   <Field label="Passport / ID" error={fields.errorOf("passport_number")}>
                     <input className={field} name="passport_number" value={passport} onChange={(event) => { setPassport(event.target.value); fields.clearField("passport_number"); }} placeholder="Optional" disabled={!canRegister} />
@@ -421,7 +421,7 @@ export function RegisterPage({ token, actor }: { token: string; actor: User }) {
                     <input className={field} name="email" type="email" value={email} onChange={(event) => { setEmail(event.target.value); fields.clearField("email"); }} placeholder="Optional" disabled={!canRegister} />
                   </Field>
                   <Field label="Preferred contact" error={fields.errorOf("preferred_contact_method")}>
-                    <SearchSelect name="preferred_contact_method" value={contact} onChange={(value) => { setContact(value); fields.clearField("preferred_contact_method"); }} options={contactOptions} placeholder="Optional" disabled={!canRegister} />
+                    <SearchSelect name="preferred_contact_method" value={contact} onChange={(value) => { setContact(value); fields.clearField("preferred_contact_method"); }} options={contactOptions} placeholder="Optional" disabled={!canRegister} fixedMenu />
                   </Field>
                   <Field className="md:col-span-2" label="Home address" error={fields.errorOf("home_address")}>
                     <textarea className={`${field} min-h-24`} name="home_address" value={homeAddress} onChange={(event) => { setHomeAddress(event.target.value); fields.clearField("home_address"); }} placeholder="Optional" disabled={!canRegister} />
@@ -433,7 +433,7 @@ export function RegisterPage({ token, actor }: { token: string; actor: User }) {
                     <input className={field} name="emergency_contact_phone" value={emergencyPhone} onChange={(event) => { setEmergencyPhone(event.target.value); fields.clearField("emergency_contact_phone"); }} placeholder="Optional" disabled={!canRegister} />
                   </Field>
                   <Field className="md:col-span-2" label="Relationship" error={fields.errorOf("emergency_contact_relationship")}>
-                    <SearchSelect name="emergency_contact_relationship" value={relationship} onChange={(value) => { setRelationship(value); fields.clearField("emergency_contact_relationship"); }} options={relationshipOptions} placeholder="Optional" disabled={!canRegister} />
+                    <SearchSelect name="emergency_contact_relationship" value={relationship} onChange={(value) => { setRelationship(value); fields.clearField("emergency_contact_relationship"); }} options={relationshipOptions} placeholder="Optional" disabled={!canRegister} fixedMenu />
                   </Field>
                 </div>
               </CollapsibleSection>
@@ -465,6 +465,7 @@ export function RegisterPage({ token, actor }: { token: string; actor: User }) {
                       options={clinics.map((clinic) => ({ value: clinic.id, label: `${clinic.name} · ${clinic.hotel_name}` }))}
                       placeholder="Choose clinic and hotel"
                       disabled={!canRegister}
+                      fixedMenu
                       required
                     />
                   </Field>

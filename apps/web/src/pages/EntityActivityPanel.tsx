@@ -13,7 +13,7 @@ export function EntityActivityPanel({
   onTotal,
 }: {
   token: string;
-  entity: "user" | "hotel" | "hospital" | "clinic" | "patient" | "role";
+  entity: "user" | "hotel" | "hospital" | "lab" | "clinic" | "patient" | "role";
   entityId: string;
   active: boolean;
   onTotal?: (total: number) => void;

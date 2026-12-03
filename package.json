@@ -14,6 +14,8 @@
     "prod:build": "docker compose -f docker-compose.prod.yml build",
     "prod:up": "docker compose -f docker-compose.prod.yml up -d --build",
     "prod:down": "docker compose -f docker-compose.prod.yml down",
+    "deploy": "bash scripts/deploy.sh",
+    "deploy:do": "bash scripts/deploy-digitalocean.sh",
     "typecheck": "pnpm -r --if-present typecheck"
   }
 }

@@ -1,6 +1,6 @@
 import type { User } from "./api";
 
-type ResourceName = "user" | "hotel" | "hospital" | "invoice" | "payment" | "finance" | "clinic" | "patient" | "visit" | "triage" | "activity" | "role";
+type ResourceName = "user" | "hotel" | "hospital" | "lab" | "invoice" | "payment" | "finance" | "clinic" | "patient" | "visit" | "triage" | "activity" | "role";
 type ActionName = "view" | "create" | "update" | "delete";
 
 export function canManageSettings(actor: User) {
@@ -28,7 +28,7 @@ export function canAct(actor: User, resource: ResourceName, action: ActionName, 
   return true;
 }
 
-const areas: Record<string, string> = { user: "users", hotel: "hotels", hospital: "hospitals", invoice: "invoices", payment: "payments", finance: "finance approvals", clinic: "clinics", patient: "patients", visit: "visits", triage: "triage", activity: "activity", role: "roles" };
+const areas: Record<string, string> = { user: "users", hotel: "hotels", hospital: "hospitals", lab: "laboratories", invoice: "invoices", payment: "payments", finance: "finance approvals", clinic: "clinics", patient: "patients", visit: "visits", triage: "triage", activity: "activity", role: "roles" };
 
 export function permissionTitle(permission: { resource: string; action: string; ownership: string }) {
   const area = areas[permission.resource] ?? permission.resource;

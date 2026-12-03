@@ -9,7 +9,7 @@ const typeOptions = [
   { value: "admin", label: "Admin" },
   { value: "staff", label: "Staff" },
 ];
-const roleOptions = ["Doctor", "Nurse", "Receptionist", "Accountant", "CEO", "CTO"].map((role) => roleOption(role));
+const roleOptions = ["Doctor", "Nurse", "Receptionist", "Accountant", "CEO", "CTO", "Lab Staff"].map((role) => roleOption(role));
 
 export function UserFormPage({ token, actor }: { token: string; actor: User }) {
   const { id } = useParams();

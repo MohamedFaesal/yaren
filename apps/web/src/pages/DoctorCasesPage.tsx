@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link, useSearchParams } from "react-router";
-import { api, investigationStatusLabel, monitoringStatusClass, monitoringStatusLabel, nursingPlanStatusClass, nursingPlanStatusLabel, visitStatusChips, visitStatusText, visitTypeLabel, waitMinutes, type CasePriority, type CatalogMedication, type CloseEncounterPreview, type CloseEncounterRequest, type CloseEncounterResult, type CloseResolutionAction, type DoctorAttentionItem, type DoctorAttentionReason, type DoctorAttentionUrgency, type DoctorCase, type DoctorCaseDetail, type DoctorCasePage, type DoctorCaseSummary, type DoctorMonitoringRecord, type DoctorMonitoringVisit, type GeneralSettings, type InvestigationPhase, type ManagementPlanRecord, type MedicalService, type MedicationOrder, type MonitoringStatus, type NursingPlanDetail, type ProcedureOrder, type TriageCategory, type User, type VisitCareStatus } from "../api";
+import { api, investigationPhaseLabel, investigationStatusClass, investigationStatusLabel, monitoringStatusClass, monitoringStatusLabel, nursingPlanStatusClass, nursingPlanStatusLabel, visitStatusChips, visitStatusText, visitTypeLabel, waitMinutes, type CasePriority, type CatalogMedication, type CloseEncounterPreview, type CloseEncounterRequest, type CloseEncounterResult, type CloseResolutionAction, type DoctorAttentionItem, type DoctorAttentionReason, type DoctorAttentionUrgency, type DoctorCase, type DoctorCaseDetail, type DoctorCasePage, type DoctorCaseSummary, type DoctorMonitoringRecord, type DoctorMonitoringVisit, type DoctorOrderedInvestigationPage, type DoctorOrderedInvestigationStatus, type DoctorOrderedInvestigationSummary, type DoctorOrderedInvestigationVisit, type EncounterInvestigation, type GeneralSettings, type InvestigationPhase, type ManagementPlanRecord, type MedicalService, type MedicationOrder, type MonitoringStatus, type NursingPlanDetail, type ProcedureOrder, type TriageCategory, type User, type VisitCareStatus } from "../api";
 import { canAct } from "../access";
 import { useActiveClinic } from "../ClinicWorkspace";
 import { useToast } from "../toast";
@@ -11,6 +11,19 @@ import { ReferralFields } from "./ReferralFields";
 import { assessPressure, assessVital, AutomaticAssessment, DoctorReadingAssessment, parsePressure, PriorityChip, ReadingTimeline, trendText, VitalShell, type VitalCheck } from "./NurseDashboardPanels";
 
 const pageSize = 5;
+const investigationPageSize = 25;
+const emptyInvestigationSummary: DoctorOrderedInvestigationSummary = {
+  all: 0,
+  in_progress: 0,
+  completed: 0,
+};
+const emptyInvestigationPage: DoctorOrderedInvestigationPage = {
+  items: [],
+  total: 0,
+  page: 1,
+  page_size: investigationPageSize,
+  summary: emptyInvestigationSummary,
+};
 const emptySummary: DoctorCaseSummary = {
   waiting: 0,
   today: 0,
@@ -85,15 +98,37 @@ export function DoctorCasesPage({ token, actor }: { token: string; actor: User }
   const [attentionOpen, setAttentionOpen] = useState(false);
   const [closeEncounterItem, setCloseEncounterItem] = useState<DoctorAttentionItem | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab: DashboardTab = searchParams.get("tab") === "monitoring" ? "monitoring" : "queue";
+  const tabParam = searchParams.get("tab");
+  const activeTab: DashboardTab = tabParam === "monitoring"
+    ? "monitoring"
+    : tabParam === "investigations"
+      ? "investigations"
+      : "queue";
+  const [investigationPage, setInvestigationPage] = useState<DoctorOrderedInvestigationPage>(emptyInvestigationPage);
+  const [investigationStatus, setInvestigationStatus] = useState<DoctorOrderedInvestigationStatus | "">("");
+  const [investigationQuery, setInvestigationQuery] = useState("");
+  const [investigationSearch, setInvestigationSearch] = useState("");
+  const [investigationPageNumber, setInvestigationPageNumber] = useState(1);
+  const [investigationLoading, setInvestigationLoading] = useState(false);
+  const [investigationError, setInvestigationError] = useState<string | null>(null);
+  const [investigationBadge, setInvestigationBadge] = useState(0);
+  const [selectedInvestigationVisit, setSelectedInvestigationVisit] = useState<DoctorOrderedInvestigationVisit | null>(null);
+  const [investigationTests, setInvestigationTests] = useState<EncounterInvestigation[]>([]);
+  const [investigationDetailLoading, setInvestigationDetailLoading] = useState(false);
+  const [investigationDetailError, setInvestigationDetailError] = useState<string | null>(null);
   const requestId = useRef(0);
+  const investigationRequestId = useRef(0);
   const seesAll = actor.type === "super-admin" || actor.type === "admin";
   const canOpenVisit = canAct(actor, "visit", "view");
   const pages = Math.max(1, Math.ceil(result.total / pageSize));
   const start = result.total === 0 ? 0 : (result.page - 1) * pageSize + 1;
   const end = Math.min(result.page * pageSize, result.total);
   const summary = result.summary ?? emptySummary;
-  const selected = result.items.find((item) => item.id === selectedId) ?? null;
+  const selectedFromQueue = result.items.find((item) => item.id === selectedId) ?? null;
+  const selectedFromInvestigations = investigationPage.items.find((item) => item.visit_id === selectedId) ?? null;
+  const selected = selectedFromQueue
+    ?? (detail && detail.id === selectedId ? detail : null)
+    ?? (selectedFromInvestigations ? investigationVisitAsCase(selectedFromInvestigations) : null);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
@@ -116,9 +151,22 @@ export function DoctorCasesPage({ token, actor }: { token: string; actor: User }
   }, [query, search]);
 
   useEffect(() => {
+    if (investigationQuery === investigationSearch) return;
+    const timer = setTimeout(() => {
+      setInvestigationSearch(investigationQuery.trim());
+      setInvestigationPageNumber(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [investigationQuery, investigationSearch]);
+
+  useEffect(() => {
     setPage(1);
     setSelectedId(null);
     setDetail(null);
+    setInvestigationPageNumber(1);
+    setInvestigationStatus("");
+    setInvestigationQuery("");
+    setInvestigationSearch("");
   }, [clinicId]);
 
   useEffect(() => {
@@ -179,6 +227,76 @@ export function DoctorCasesPage({ token, actor }: { token: string; actor: User }
       });
   }, [token, page, search, focus, clinicId, refreshKey]);
 
+  useEffect(() => {
+    if (activeTab === "investigations") return;
+    const id = ++investigationRequestId.current;
+    const params = new URLSearchParams({ page: "1", page_size: "1" });
+    if (clinicId) params.set("clinic_id", clinicId);
+    api<DoctorOrderedInvestigationPage>(`/api/doctor-cases/investigations?${params}`, {}, token)
+      .then((data) => {
+        if (id === investigationRequestId.current) setInvestigationBadge(data.summary.all);
+      })
+      .catch(() => undefined);
+  }, [token, clinicId, refreshKey, activeTab]);
+
+  useEffect(() => {
+    if (!selectedInvestigationVisit) {
+      setInvestigationTests([]);
+      setInvestigationDetailError(null);
+      return;
+    }
+    let cancelled = false;
+    setInvestigationDetailLoading(true);
+    setInvestigationDetailError(null);
+    api<{ items: EncounterInvestigation[] }>(
+      `/api/patients/${selectedInvestigationVisit.patient_id}/visits/${selectedInvestigationVisit.visit_id}/investigations`,
+      {},
+      token,
+    )
+      .then((data) => {
+        if (!cancelled) setInvestigationTests(data.items);
+      })
+      .catch((caught) => {
+        if (!cancelled) {
+          setInvestigationTests([]);
+          setInvestigationDetailError(messageOf(caught));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setInvestigationDetailLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedInvestigationVisit, token]);
+
+  useEffect(() => {
+    if (activeTab !== "investigations") return;
+    const id = ++investigationRequestId.current;
+    const params = new URLSearchParams({
+      page: String(investigationPageNumber),
+      page_size: String(investigationPageSize),
+    });
+    if (clinicId) params.set("clinic_id", clinicId);
+    if (investigationSearch) params.set("q", investigationSearch);
+    if (investigationStatus) params.set("overall_status", investigationStatus);
+    setInvestigationLoading(true);
+    setInvestigationError(null);
+    api<DoctorOrderedInvestigationPage>(`/api/doctor-cases/investigations?${params}`, {}, token)
+      .then((data) => {
+        if (id !== investigationRequestId.current) return;
+        setInvestigationPage(data);
+        setInvestigationPageNumber(data.page);
+        setInvestigationBadge(data.summary.all);
+      })
+      .catch((caught) => {
+        if (id === investigationRequestId.current) setInvestigationError(messageOf(caught));
+      })
+      .finally(() => {
+        if (id === investigationRequestId.current) setInvestigationLoading(false);
+      });
+  }, [token, activeTab, clinicId, investigationPageNumber, investigationSearch, investigationStatus, refreshKey]);
+
   const nursePatients = groupNurseRecords(result.monitoring ?? [], result.monitoring_visits ?? []);
   const underObservation = nursePatients.filter((item) => item.monitoringStatus === "in_progress").length;
   const attentionItems = result.attention ?? [];
@@ -198,6 +316,16 @@ export function DoctorCasesPage({ token, actor }: { token: string; actor: User }
       { replace: true },
     );
   }
+
+  function chooseInvestigationStatus(next: DoctorOrderedInvestigationStatus | "") {
+    setInvestigationStatus((current) => (current === next ? "" : next));
+    setInvestigationPageNumber(1);
+  }
+
+  const investigationPages = Math.max(1, Math.ceil(investigationPage.total / investigationPage.page_size));
+  const investigationStart = investigationPage.total === 0 ? 0 : (investigationPage.page - 1) * investigationPage.page_size + 1;
+  const investigationEnd = Math.min(investigationPage.page * investigationPage.page_size, investigationPage.total);
+  const investigationSummary = investigationPage.summary;
 
   function chooseFocus(next: CaseFocus) {
     setFocus((current) => (current === next ? "" : next));
@@ -295,6 +423,16 @@ export function DoctorCasesPage({ token, actor }: { token: string; actor: User }
                 tone="border-success text-success"
                 countTone={unviewedNurseRecords > 0 ? "bg-warning text-white" : "bg-success-soft text-success"}
                 alert={unviewedNurseRecords > 0 ? `${unviewedNurseRecords} unviewed nurse record${unviewedNurseRecords === 1 ? "" : "s"}` : undefined}
+                onSelect={chooseTab}
+              />
+              <DashboardTabButton
+                id="investigations"
+                label="My Investigations"
+                shortLabel="Investigations"
+                count={investigationBadge}
+                selected={activeTab === "investigations"}
+                tone="border-[#7c3aed] text-[#7c3aed]"
+                countTone="bg-[#7c3aed]/10 text-[#7c3aed]"
                 onSelect={chooseTab}
               />
             </div>
@@ -406,6 +544,148 @@ export function DoctorCasesPage({ token, actor }: { token: string; actor: User }
           <div id="doctor-tab-panel-monitoring" role="tabpanel" aria-labelledby="doctor-tab-monitoring" hidden={activeTab !== "monitoring"}>
             <NurseRecordsPanel patients={nursePatients} now={now} token={token} onChanged={() => setRefreshKey((value) => value + 1)} />
           </div>
+          <div id="doctor-tab-panel-investigations" role="tabpanel" aria-labelledby="doctor-tab-investigations" hidden={activeTab !== "investigations"}>
+            <div className="border-b border-line-soft p-4 sm:p-5">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <p className="w-full text-sm text-muted">Visits with investigations you ordered. Open work and completed results for review.</p>
+                <label className="relative block w-full max-w-sm">
+                  <span className="sr-only">Search investigations</span>
+                  <input
+                    className={field}
+                    value={investigationQuery}
+                    onChange={(event) => setInvestigationQuery(event.target.value)}
+                    placeholder="Search by name, MRN, hotel, or test"
+                  />
+                </label>
+              </div>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <QueueChip
+                  label="All"
+                  count={investigationSummary.all}
+                  active={investigationStatus === ""}
+                  onClick={() => chooseInvestigationStatus("")}
+                />
+                <QueueChip
+                  label="In progress"
+                  count={investigationSummary.in_progress}
+                  active={investigationStatus === "in_progress"}
+                  onClick={() => chooseInvestigationStatus("in_progress")}
+                  dot="bg-warning"
+                />
+                <QueueChip
+                  label="Completed"
+                  count={investigationSummary.completed}
+                  active={investigationStatus === "completed"}
+                  onClick={() => chooseInvestigationStatus("completed")}
+                  dot="bg-success"
+                />
+              </div>
+              {investigationError ? <p className="mt-3 text-sm text-danger">{investigationError}</p> : null}
+            </div>
+            <div className="max-h-[min(32rem,55vh)] overflow-auto">
+              {investigationPage.items.length === 0 ? (
+                <p className="px-4 py-10 text-center text-sm text-muted">
+                  {investigationLoading
+                    ? "Loading investigations…"
+                    : investigationSearch || investigationStatus
+                      ? "No investigations match this filter."
+                      : seesAll
+                        ? "No ordered investigations in this clinic."
+                        : "You have not ordered any investigations yet."}
+                </p>
+              ) : (
+                <table className="w-full min-w-[44rem] text-sm">
+                  <thead className="sticky top-0 z-10 bg-surface-2">
+                    <tr>
+                      <th className={`${th} sticky top-0 bg-surface-2`}>Patient</th>
+                      <th className={`${th} sticky top-0 bg-surface-2`}>Tests</th>
+                      <th className={`${th} sticky top-0 bg-surface-2`}>Status</th>
+                      <th className={`${th} sticky top-0 bg-surface-2`}>Ordered</th>
+                      <th className={`${th} sticky top-0 bg-surface-2 text-right`}>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {investigationPage.items.map((row) => (
+                      <tr key={row.visit_id} className={`border-t border-line-soft ${selectedInvestigationVisit?.visit_id === row.visit_id ? "bg-panel/70" : "hover:bg-surface-2"}`}>
+                        <td className="px-4 py-3">
+                          <button type="button" className="block max-w-64 text-left" onClick={() => setSelectedInvestigationVisit(row)}>
+                            <span className="block truncate font-semibold text-ink">{row.patient_name}</span>
+                            <span className="mt-0.5 block truncate font-mono text-xs text-muted-strong">{row.patient_mrn}</span>
+                            <span className="mt-0.5 block truncate text-xs text-muted">
+                              {row.hotel_room_no ? `Room ${row.hotel_room_no}` : "No room"}
+                              {row.hotel_name ? ` · ${row.hotel_name}` : ""}
+                            </span>
+                          </button>
+                        </td>
+                        <td className="px-4 py-3 font-semibold tabular-nums text-ink">
+                          {row.completed_count}/{row.test_count}
+                          <span className="mt-0.5 block text-xs font-medium text-muted">
+                            {row.open_count > 0 ? `${row.open_count} open` : "All done"}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className={`inline-flex rounded-lg px-2.5 py-1 text-xs font-semibold ${row.overall_status === "completed" ? "bg-success-soft text-success" : "bg-warning-soft text-warning"}`}>
+                            {row.overall_status === "completed"
+                              ? "Completed"
+                              : investigationPhaseLabel(row.investigation_phase) ?? visitStatusText({ status: row.visit_status, investigation_phase: row.investigation_phase })}
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 text-sm text-muted-strong">
+                          {row.ordered_at ? formatWhen(row.ordered_at) : "—"}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-line-strong bg-surface text-ink transition hover:border-blue hover:bg-panel hover:text-blue"
+                              aria-label={`View investigations for ${row.patient_name}`}
+                              title="View investigations"
+                              onClick={() => setSelectedInvestigationVisit(row)}
+                            >
+                              <ViewDetailsIcon />
+                            </button>
+                            {row.visit_number ? (
+                              <StartEncounterLink to={`/patients/to-doctor/${row.visit_number}/encounter`} status={row.visit_status} />
+                            ) : null}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line-soft px-3 py-3">
+              <p className="text-xs text-muted-strong">
+                {investigationLoading
+                  ? "Loading"
+                  : investigationPage.total === 0
+                    ? "0 visits"
+                    : `${investigationStart}–${investigationEnd} of ${investigationPage.total}`}
+              </p>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  className={`${secondary} px-2.5 py-1.5 text-xs disabled:opacity-50`}
+                  disabled={investigationLoading || investigationPage.page <= 1}
+                  onClick={() => setInvestigationPageNumber((current) => Math.max(1, current - 1))}
+                >
+                  Previous
+                </button>
+                <span className="grid h-8 min-w-8 place-items-center rounded-lg bg-blue px-1.5 text-xs font-semibold text-white">
+                  {investigationPage.total === 0 ? 0 : investigationPage.page}
+                </span>
+                <button
+                  type="button"
+                  className={`${secondary} px-2.5 py-1.5 text-xs disabled:opacity-50`}
+                  disabled={investigationLoading || investigationPage.page >= investigationPages}
+                  onClick={() => setInvestigationPageNumber((current) => current + 1)}
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          </div>
         </section>
         <AnalyticsRail summary={summary} nursePatients={nursePatients} underObservation={underObservation} />
       </div>
@@ -418,13 +698,26 @@ export function DoctorCasesPage({ token, actor }: { token: string; actor: User }
           onChanged={() => setRefreshKey((value) => value + 1)}
         />
       ) : null}
-      {selected ? (
+      {selectedInvestigationVisit ? (
+        <DoctorInvestigationsDialog
+          visit={selectedInvestigationVisit}
+          tests={investigationTests}
+          loading={investigationDetailLoading}
+          error={investigationDetailError}
+          onClose={() => setSelectedInvestigationVisit(null)}
+          onOpenChart={() => {
+            setSelectedId(selectedInvestigationVisit.visit_id);
+            setSelectedInvestigationVisit(null);
+          }}
+        />
+      ) : null}
+      {selectedId && (selected || detailLoading || detailError) ? (
         <div className="triage-dialog-backdrop fixed inset-0 z-50 grid place-items-center bg-shell/45 p-4" role="presentation" onMouseDown={() => setSelectedId(null)}>
           <section
             className="max-h-[90vh] w-full max-w-5xl overflow-y-auto rounded-2xl bg-surface shadow-dialog"
             role="dialog"
             aria-modal="true"
-            aria-label={`${selected.patient_name} chart`}
+            aria-label={`${selected?.patient_name ?? "Patient"} chart`}
             onMouseDown={(event) => event.stopPropagation()}
           >
             <CasePanel
@@ -433,7 +726,7 @@ export function DoctorCasesPage({ token, actor }: { token: string; actor: User }
               loading={detailLoading}
               error={detailError}
               now={now}
-              waitMinutesTarget={waitMinutes(waitSettings, selected.clinic_id, "doctor")}
+              waitMinutesTarget={waitMinutes(waitSettings, selected?.clinic_id ?? clinicId ?? "", "doctor")}
               canOpenVisit={canOpenVisit}
               seesAll={seesAll}
               token={token}
@@ -448,6 +741,238 @@ export function DoctorCasesPage({ token, actor }: { token: string; actor: User }
       ) : null}
     </Page>
   );
+}
+
+function investigationVisitAsCase(row: DoctorOrderedInvestigationVisit): DoctorCase {
+  return {
+    id: row.visit_id,
+    visit_number: row.visit_number,
+    patient_id: row.patient_id,
+    status: row.visit_status,
+    investigation_phase: row.investigation_phase,
+    status_changed_at: row.ordered_at ?? new Date(0).toISOString(),
+    assigned_doctor_id: null,
+    assigned_doctor_name: null,
+    hotel_room_no: row.hotel_room_no,
+    clinic_id: row.clinic_id,
+    clinic_name: row.clinic_name,
+    hotel_name: row.hotel_name,
+    patient_name: row.patient_name,
+    patient_mrn: row.patient_mrn,
+    triage_category: null,
+    chief_complaint: null,
+    triage_completed_at: null,
+  };
+}
+
+function DoctorInvestigationsDialog({
+  visit,
+  tests,
+  loading,
+  error,
+  onClose,
+  onOpenChart,
+}: {
+  visit: DoctorOrderedInvestigationVisit;
+  tests: EncounterInvestigation[];
+  loading: boolean;
+  error: string | null;
+  onClose: () => void;
+  onOpenChart: () => void;
+}) {
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") onClose();
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const visible = tests.filter((test) => test.status !== "cancelled");
+  const cancelled = tests.filter((test) => test.status === "cancelled");
+
+  function printResult(test: EncounterInvestigation) {
+    if (!test.result_file_url) return;
+    const popup = window.open("", "_blank", "width=900,height=1000");
+    if (!popup) {
+      window.open(test.result_file_url, "_blank", "noopener,noreferrer");
+      return;
+    }
+    const fileName = test.result_original_name || "Result.pdf";
+    const isPdf = /\.pdf($|\?)/i.test(test.result_file_url) || /\.pdf$/i.test(fileName);
+    popup.document.open();
+    popup.document.write(`<!DOCTYPE html>
+      <html lang="en">
+        <head>
+          <meta charset="utf-8" />
+          <title>${escapeHtml(fileName)}</title>
+          <style>
+            body { margin: 0; font: 14px/1.45 Inter, ui-sans-serif, system-ui, sans-serif; color: #12263a; }
+            header { padding: 16px 20px; border-bottom: 1px solid #e1e8ec; }
+            h1 { margin: 4px 0 0; font-size: 18px; }
+            .eyebrow { margin: 0; color: #0f7f91; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
+            .meta { margin-top: 8px; color: #6b7f8f; font-size: 12px; }
+            .frame { width: 100%; height: calc(100vh - 96px); border: 0; }
+            img { display: block; max-width: 100%; margin: 16px auto; }
+          </style>
+        </head>
+        <body>
+          <header>
+            <p class="eyebrow">Yaren Healthcare</p>
+            <h1>${escapeHtml(test.name)} result</h1>
+            <p class="meta">${escapeHtml(visit.patient_name)} · ${escapeHtml(visit.patient_mrn)} · ${escapeHtml(fileName)}</p>
+          </header>
+          ${isPdf
+            ? `<iframe class="frame" src="${escapeHtml(test.result_file_url)}"></iframe>`
+            : `<img src="${escapeHtml(test.result_file_url)}" alt="${escapeHtml(fileName)}" />`}
+          <script>window.addEventListener("load", function () { window.focus(); window.print(); });</script>
+        </body>
+      </html>`);
+    popup.document.close();
+  }
+
+  return (
+    <div className="triage-dialog-backdrop fixed inset-0 z-50 grid place-items-center bg-shell/45 p-3 sm:p-6" role="presentation" onMouseDown={onClose}>
+      <aside
+        className="triage-dialog-panel flex max-h-[calc(100dvh-1.5rem)] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-surface p-4 shadow-dialog sm:max-h-[calc(100dvh-3rem)] sm:p-5"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="doctor-investigations-title"
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 id="doctor-investigations-title" className="text-lg font-bold text-ink">Ordered investigations</h2>
+            <p className="mt-1 truncate text-sm font-semibold text-blue">{visit.patient_name}</p>
+            <p className="text-sm text-muted-strong">
+              MRN: {visit.patient_mrn}
+              <span className="mx-2 text-line-strong">·</span>
+              {visit.clinic_name}
+              {visit.hotel_room_no ? <span className="text-muted"> · Room {visit.hotel_room_no}</span> : null}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button type="button" className={`${secondary} px-3 py-1.5 text-xs`} onClick={onOpenChart}>
+              Open chart
+            </button>
+            {visit.visit_number ? (
+              <StartEncounterLink to={`/patients/to-doctor/${visit.visit_number}/encounter`} status={visit.visit_status} />
+            ) : null}
+            <button type="button" className="grid h-8 w-8 place-items-center rounded-lg text-xl leading-none text-muted hover:bg-surface-2 hover:text-ink" aria-label="Close" onClick={onClose}>
+              ×
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-4 flex flex-wrap gap-2 text-xs">
+          <span className="rounded-full bg-surface-2 px-2.5 py-1 font-semibold text-muted-strong">{visit.test_count} test{visit.test_count === 1 ? "" : "s"}</span>
+          <span className="rounded-full bg-warning-soft px-2.5 py-1 font-semibold text-warning">{visit.open_count} open</span>
+          <span className="rounded-full bg-success-soft px-2.5 py-1 font-semibold text-success">{visit.completed_count} completed</span>
+          <span className={`rounded-full px-2.5 py-1 font-semibold ${visit.overall_status === "completed" ? "bg-success-soft text-success" : "bg-panel text-blue"}`}>
+            {visit.overall_status === "completed" ? "All completed" : investigationPhaseLabel(visit.investigation_phase) ?? "In progress"}
+          </span>
+        </div>
+
+        {error ? <p className="mt-4 text-sm text-danger">{error}</p> : null}
+
+        <div className="mt-4 min-h-0 flex-1 overflow-auto">
+          <table className="min-w-[40rem] w-full text-left text-sm">
+            <thead className="sticky top-0 bg-surface">
+              <tr className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+                <th className="px-2 py-2">#</th>
+                <th className="px-2 py-2">Test</th>
+                <th className="px-2 py-2">Priority</th>
+                <th className="px-2 py-2">Status</th>
+                <th className="px-2 py-2">Ordered</th>
+                <th className="px-2 py-2">Result</th>
+                <th className="px-2 py-2 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr><td colSpan={7} className="px-2 py-10 text-center text-muted">Loading investigations…</td></tr>
+              ) : visible.length === 0 ? (
+                <tr><td colSpan={7} className="px-2 py-10 text-center text-muted">No active investigations on this visit.</td></tr>
+              ) : visible.map((test, index) => (
+                <tr key={test.id} className="border-t border-line-soft">
+                  <td className="px-2 py-3 tabular-nums text-muted">{index + 1}</td>
+                  <td className="px-2 py-3">
+                    <span className="block font-semibold text-ink">{test.name}</span>
+                    {test.code ? <span className="text-xs text-muted">{test.code}</span> : null}
+                  </td>
+                  <td className="px-2 py-3"><PriorityChip priority={test.priority === "normal" ? "stable" : test.priority} /></td>
+                  <td className="px-2 py-3">
+                    <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${investigationStatusClass(test.status)}`}>
+                      {investigationStatusLabel(test.status)}
+                    </span>
+                  </td>
+                  <td className="whitespace-nowrap px-2 py-3 text-xs text-muted-strong">
+                    {test.ordered_at ? formatWhen(test.ordered_at) : "—"}
+                  </td>
+                  <td className="px-2 py-3">
+                    {test.result_file_url ? (
+                      <a className="inline-flex max-w-[10rem] items-center gap-1 truncate text-xs font-semibold text-blue hover:underline" href={test.result_file_url} target="_blank" rel="noreferrer">
+                        {shortResultName(test.result_original_name)}
+                      </a>
+                    ) : (
+                      <span className="text-xs text-muted">No result yet</span>
+                    )}
+                  </td>
+                  <td className="px-2 py-3">
+                    <div className="flex items-center justify-end gap-1.5">
+                      {test.result_file_url ? (
+                        <>
+                          <a
+                            className="inline-flex h-8 items-center rounded-lg border border-line-strong bg-surface px-2.5 text-xs font-semibold text-ink hover:bg-surface-2"
+                            href={test.result_file_url}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            View
+                          </a>
+                          <button
+                            type="button"
+                            className="inline-flex h-8 items-center rounded-lg border border-line-strong bg-surface px-2.5 text-xs font-semibold text-ink hover:bg-surface-2"
+                            onClick={() => printResult(test)}
+                          >
+                            Print
+                          </button>
+                        </>
+                      ) : (
+                        <span className="text-xs text-muted">—</span>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {cancelled.length > 0 ? (
+            <div className="mt-4 rounded-xl border border-line-soft bg-surface-2 px-3 py-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted">Cancelled ({cancelled.length})</p>
+              <ul className="mt-2 grid gap-1.5">
+                {cancelled.map((test) => (
+                  <li key={test.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                    <span className="font-medium text-muted-strong">{test.name}</span>
+                    <span className="text-xs text-muted">{test.cancellation_reason || "Cancelled"}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+function shortResultName(value?: string | null) {
+  if (!value) return "Result file";
+  return value.length > 28 ? `${value.slice(0, 25)}…` : value;
+}
+
+function escapeHtml(value: string) {
+  return value.replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[character] ?? character));
 }
 
 function closedCase(status: VisitCareStatus) {
@@ -1725,7 +2250,7 @@ function NurseRecordsPanel({ patients, now, token, onChanged }: { patients: Nurs
   );
 }
 
-type DashboardTab = "queue" | "monitoring";
+type DashboardTab = "queue" | "monitoring" | "investigations";
 
 function DashboardTabButton({
   id,

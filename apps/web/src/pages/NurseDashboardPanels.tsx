@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import {
   api,
   casePriorityClass,
@@ -23,12 +24,13 @@ import {
   type NurseDashboardSummary,
   type NursingCareItem,
   type NursingPlanDetail,
+  type LabOption,
   type ProcedureOrder,
   type SampleCollectionItem,
 } from "../api";
 import { procedureServiceCharges, type ProcedureDetails } from "@yaren/shared-kernel";
 import { useToast } from "../toast";
-import { StatCard, StatGrid, field, messageOf, primary, secondary } from "./ui";
+import { SearchSelect, StatCard, StatGrid, field, messageOf, primary, secondary } from "./ui";
 
 export function NurseSummaryTiles({
   summary,
@@ -954,6 +956,144 @@ function outOfRangePressure(value: string | null) {
   return systolic >= 140 || diastolic >= 90 || systolic < 90;
 }
 
+export function SendToLabDialog({
+  token,
+  item,
+  investigation,
+  pending,
+  onCancel,
+  onConfirm,
+}: {
+  token: string;
+  item: SampleCollectionItem;
+  investigation?: EncounterInvestigation | null;
+  pending?: boolean;
+  onCancel: () => void;
+  onConfirm: (labId: string) => void;
+}) {
+  const [labs, setLabs] = useState<LabOption[]>([]);
+  const [labsLoading, setLabsLoading] = useState(true);
+  const [labId, setLabId] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const count = investigation ? 1 : item.sendable_count;
+  const title = investigation
+    ? `Send ${investigation.name} to lab`
+    : `Send ${count} test${count === 1 ? "" : "s"} to lab`;
+
+  useEffect(() => {
+    let cancelled = false;
+    setLabsLoading(true);
+    setLabId("");
+    setError(null);
+    api<{ items: LabOption[] }>(`/api/labs/options?clinic_id=${encodeURIComponent(item.clinic_id)}`, {}, token)
+      .then((data) => {
+        if (cancelled) return;
+        setLabs(data.items);
+        if (data.items.length === 1) setLabId(data.items[0]!.id);
+      })
+      .catch((caught) => {
+        if (!cancelled) setError(messageOf(caught));
+      })
+      .finally(() => {
+        if (!cancelled) setLabsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token, item.clinic_id]);
+
+  return createPortal(
+    <div
+      className="triage-dialog-backdrop fixed inset-0 z-[90] grid place-items-center bg-shell/50 px-4 backdrop-blur-[2px]"
+      role="presentation"
+      onMouseDown={() => {
+        if (!pending) onCancel();
+      }}
+    >
+      <div
+        className="triage-dialog-panel w-full max-w-md rounded-2xl bg-surface p-6 shadow-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="send-to-lab-title"
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        <span className="grid h-11 w-11 place-items-center rounded-full bg-panel text-blue" aria-hidden="true">
+          <svg viewBox="0 0 20 20" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M7.5 2.5h5" />
+            <path d="M8.5 2.5v5l-3.2 6.4A2.4 2.4 0 0 0 7.4 17.5h5.2a2.4 2.4 0 0 0 2.1-3.6L11.5 7.5v-5" />
+            <path d="M7.5 12.5h5" />
+          </svg>
+        </span>
+        <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-blue">Send to laboratory</p>
+        <h2 id="send-to-lab-title" className="mt-1 text-xl font-bold text-ink">{title}</h2>
+        <p className="mt-2 text-sm leading-6 text-muted-strong">
+          Choose which laboratory should receive {investigation ? "this test" : "these tests"} for{" "}
+          <span className="font-semibold text-ink">{item.patient_name}</span>
+          {item.clinic_name ? <> at {item.clinic_name}</> : null}.
+        </p>
+
+        <div className="mt-4 rounded-xl border border-line-soft bg-surface-2 px-3 py-3 text-sm">
+          <p className="font-semibold text-ink">{item.patient_name}</p>
+          <p className="text-xs text-muted">
+            {[item.patient_mrn, item.hotel_room_no ? `Room ${item.hotel_room_no}` : null, item.clinic_name].filter(Boolean).join(" · ")}
+          </p>
+          {investigation ? (
+            <p className="mt-2 text-xs text-muted-strong">
+              Test: <span className="font-semibold text-ink">{investigation.name}</span>
+              {investigation.code ? <span className="font-mono text-muted"> · {investigation.code}</span> : null}
+            </p>
+          ) : (
+            <p className="mt-2 text-xs text-muted-strong">
+              {count} ready to send
+            </p>
+          )}
+        </div>
+
+        <label className="mt-4 block text-sm font-semibold text-ink">
+          Laboratory <span className="text-danger">*</span>
+          <div className="mt-1.5">
+            <SearchSelect
+              value={labId}
+              onChange={setLabId}
+              options={[
+                {
+                  value: "",
+                  label: labsLoading
+                    ? "Loading laboratories…"
+                    : labs.length === 0
+                      ? "No laboratory assigned to this clinic"
+                      : "Choose a laboratory",
+                },
+                ...labs.map((lab) => ({ value: lab.id, label: lab.name })),
+              ]}
+              placeholder="Choose a laboratory"
+            />
+          </div>
+        </label>
+        {!labsLoading && labs.length === 0 ? (
+          <p className="mt-2 text-xs text-danger">No laboratory is linked to this clinic. Ask an admin to assign one before sending.</p>
+        ) : null}
+        {error ? <p className="mt-3 text-sm text-danger">{error}</p> : null}
+
+        <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <button type="button" className={`${secondary} w-full sm:w-auto`} onClick={onCancel} disabled={pending}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className={`${primary} w-full sm:w-auto`}
+            disabled={pending || !labId || labs.length === 0}
+            onClick={() => onConfirm(labId)}
+          >
+            {pending ? "Sending…" : "Send to lab"}
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 export function TestsOrderedModal({
   token,
   item,
@@ -971,7 +1111,7 @@ export function TestsOrderedModal({
   onCollect: (item: SampleCollectionItem) => void;
   onCollectOne: (item: SampleCollectionItem, investigation: EncounterInvestigation) => Promise<void> | void;
   onSend: (item: SampleCollectionItem) => void;
-  onSendOne: (item: SampleCollectionItem, investigation: EncounterInvestigation) => Promise<void> | void;
+  onSendOne: (item: SampleCollectionItem, investigation: EncounterInvestigation) => void;
 }) {
   const [items, setItems] = useState<EncounterInvestigation[]>([]);
   const [loading, setLoading] = useState(true);
@@ -1002,13 +1142,6 @@ export function TestsOrderedModal({
     await onCollectOne(item, row);
     setItems((current) => current.map((entry) => (
       entry.id === row.id ? { ...entry, status: "collected" as const } : entry
-    )));
-  }
-
-  async function sendOne(row: EncounterInvestigation) {
-    await onSendOne(item, row);
-    setItems((current) => current.map((entry) => (
-      entry.id === row.id ? { ...entry, status: "sent" as const } : entry
     )));
   }
 
@@ -1173,7 +1306,7 @@ export function TestsOrderedModal({
                         type="button"
                         className={`${primary} h-9 w-full px-3 py-0 text-xs sm:w-auto`}
                         disabled={disabled}
-                        onClick={() => void sendOne(row)}
+                        onClick={() => onSendOne(item, row)}
                       >
                         {sendRowBusy ? "Sending…" : "Send to lab"}
                       </button>
@@ -1201,12 +1334,18 @@ function SampleProgress({ row }: { row: EncounterInvestigation }) {
   }
   const rank: Record<string, number> = { ordered: 0, collected: 1, sent: 2, result_uploaded: 3, completed: 4 };
   const reached = rank[row.status ?? "ordered"] ?? 0;
+  const sentToLab = reached >= 2;
   const steps = [
     { label: "Ordered", at: row.ordered_at, by: row.ordered_by_name, done: true },
     ...(row.requires_collection
       ? [{ label: "Collected", at: row.collected_at, by: row.collected_by_name, done: reached >= 1 }]
       : []),
-    { label: "Sent to lab", at: row.sent_at, by: row.sent_by_name, done: reached >= 2 },
+    {
+      label: sentToLab && row.lab_name ? `Sent to ${row.lab_name}` : "Sent to lab",
+      at: row.sent_at,
+      by: row.sent_by_name,
+      done: sentToLab,
+    },
   ];
   return (
     <ol className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs">

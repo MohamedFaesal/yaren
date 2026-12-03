@@ -10,6 +10,7 @@ import { seedDummyOrg } from "./modules/seed-dummy.js";
 import { registerUsers } from "./modules/users.js";
 import { registerHotels } from "./modules/hotels.js";
 import { registerHospitals } from "./modules/hospitals.js";
+import { registerLabs } from "./modules/labs.js";
 import { registerClinics } from "./modules/clinics.js";
 import { registerPatients } from "./modules/patients.js";
 import { registerVisitRecord } from "./modules/visit-record.js";
@@ -28,6 +29,7 @@ import { registerNurseCare } from "./modules/nurse-care.js";
 import { registerIcd11 } from "./modules/icd11.js";
 import { registerNotifications } from "./modules/notifications.js";
 import { startActivityLog } from "./modules/activity.js";
+import { startExchangeRateSync } from "./modules/exchange-rate-sync.js";
 import { configureFileSigning, ensureUploadDirs, maxVisitDocumentBytes } from "./uploads.js";
 import { registerFileDownloads } from "./modules/files.js";
 
@@ -38,6 +40,7 @@ export async function buildServer() {
   await seedSuperAdmin(pool, env);
   await seedDummyOrg(pool);
   await ensureUploadDirs();
+  startExchangeRateSync(pool);
 
   const app = Fastify({ logger: true });
   await app.register(cors, { origin: true });
@@ -62,6 +65,7 @@ export async function buildServer() {
   registerUsers(app, pool);
   registerHotels(app, pool);
   registerHospitals(app, pool);
+  registerLabs(app, pool);
   registerClinics(app, pool);
   registerPatients(app, pool);
   registerVisitRecord(app, pool);

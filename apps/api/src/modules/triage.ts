@@ -401,6 +401,143 @@ export function registerTriage(app: FastifyInstance, pool: pg.Pool) {
     };
   });
 
+  app.get("/api/doctor-cases/investigations", { preHandler: authenticate }, async (request) => {
+    const seesAll = request.user.type === "super-admin" || request.user.type === "admin";
+    if (!seesAll && request.user.role !== "Doctor") {
+      throw new ApplicationError(403, "forbidden", "You cannot view doctor cases");
+    }
+    const access = await loadAccess(pool, request.user);
+    const query = readDoctorInvestigationQuery(request.query);
+    const values: unknown[] = [];
+    const baseClauses = [
+      "v.deleted_at IS NULL",
+      "p.deleted_at IS NULL",
+      "i.status IS DISTINCT FROM 'cancelled'",
+    ];
+    if (!seesAll) {
+      values.push(request.user.sub);
+      baseClauses.push(`i.ordered_by = $${values.length}`);
+    }
+    const workspace = workspaceClinicOptionsWhere(access);
+    if (workspace && !workspace.allClinics) {
+      const allowed = (workspace.params[0] as string[] | undefined) ?? [];
+      if (query.clinicId && !allowed.includes(query.clinicId)) {
+        throw new ApplicationError(403, "forbidden", "You cannot view cases for this clinic");
+      }
+      if (!query.clinicId) {
+        values.push(allowed);
+        baseClauses.push(`v.clinic_id = ANY($${values.length}::uuid[])`);
+      }
+    }
+    if (query.clinicId) {
+      values.push(query.clinicId);
+      baseClauses.push(`v.clinic_id = $${values.length}`);
+    }
+    if (query.q) {
+      const pattern = `%${query.q.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+      values.push(pattern, pattern, pattern, pattern, pattern);
+      const start = values.length - 4;
+      const orderedBySql = seesAll ? "TRUE" : `ix.ordered_by = $1`;
+      baseClauses.push(`(
+        p.name ILIKE $${start} ESCAPE '\\'
+        OR p.mrn ILIKE $${start + 1} ESCAPE '\\'
+        OR h.name ILIKE $${start + 2} ESCAPE '\\'
+        OR COALESCE(v.hotel_room_no, '') ILIKE $${start + 3} ESCAPE '\\'
+        OR EXISTS (
+          SELECT 1
+          FROM patient_visit_investigations ix
+          WHERE ix.visit_id = v.id
+            AND ix.status IS DISTINCT FROM 'cancelled'
+            AND ${orderedBySql}
+            AND ix.name ILIKE $${start + 4} ESCAPE '\\'
+        )
+      )`);
+    }
+    const baseWhere = baseClauses.join(" AND ");
+    const phaseExpr = investigationPhaseSql("v");
+    const visitStatsCte = `
+      WITH visit_stats AS (
+        SELECT
+          v.id AS visit_id,
+          v.visit_number,
+          v.patient_id,
+          v.clinic_id,
+          v.hotel_room_no,
+          v.status AS visit_status,
+          c.name AS clinic_name,
+          h.name AS hotel_name,
+          p.name AS patient_name,
+          p.mrn AS patient_mrn,
+          e.case_priority,
+          ${phaseExpr} AS investigation_phase,
+          count(i.id)::int AS test_count,
+          count(*) FILTER (WHERE i.status = 'completed')::int AS completed_count,
+          count(*) FILTER (WHERE i.status IN ('ordered', 'collected', 'sent', 'result_uploaded'))::int AS open_count,
+          min(i.ordered_at) AS ordered_at,
+          CASE
+            WHEN count(*) FILTER (WHERE i.status = 'completed') = count(i.id) THEN 'completed'
+            ELSE 'in_progress'
+          END AS overall_status
+        FROM patient_visits v
+        JOIN clinics c ON c.id = v.clinic_id
+        JOIN hotels h ON h.id = c.hotel_id
+        JOIN patients p ON p.id = v.patient_id
+        JOIN patient_visit_investigations i ON i.visit_id = v.id
+        LEFT JOIN patient_visit_encounters e ON e.visit_id = v.id
+        WHERE ${baseWhere}
+        GROUP BY v.id, v.visit_number, v.patient_id, v.clinic_id, v.hotel_room_no, v.status,
+                 c.name, h.name, p.name, p.mrn, e.case_priority
+        HAVING count(i.id) > 0
+      )`;
+
+    const summaryResult = await pool.query<{ overall_status: string; count: number }>(
+      `${visitStatsCte}
+       SELECT overall_status, count(*)::int AS count
+       FROM visit_stats
+       GROUP BY overall_status`,
+      values,
+    );
+    const summary = { all: 0, in_progress: 0, completed: 0 };
+    for (const row of summaryResult.rows) {
+      summary.all += row.count;
+      if (row.overall_status === "in_progress") summary.in_progress = row.count;
+      if (row.overall_status === "completed") summary.completed = row.count;
+    }
+
+    const filterClause = query.overallStatus
+      ? `WHERE overall_status = $${values.length + 1}`
+      : "";
+    const filterValues = query.overallStatus ? [...values, query.overallStatus] : values;
+
+    const counted = await pool.query<{ total: number }>(
+      `${visitStatsCte}
+       SELECT count(*)::int AS total FROM visit_stats ${filterClause}`,
+      filterValues,
+    );
+    const total = counted.rows[0]?.total ?? 0;
+    const pages = Math.max(1, Math.ceil(total / query.pageSize));
+    const page = Math.min(query.page, pages);
+    const result = await pool.query(
+      `${visitStatsCte}
+       SELECT *
+       FROM visit_stats
+       ${filterClause}
+       ORDER BY
+         CASE case_priority WHEN 'emergency' THEN 0 WHEN 'urgent' THEN 1 WHEN 'stable' THEN 2 ELSE 3 END,
+         ordered_at DESC NULLS LAST
+       LIMIT $${filterValues.length + 1} OFFSET $${filterValues.length + 2}`,
+      [...filterValues, query.pageSize, (page - 1) * query.pageSize],
+    );
+
+    return {
+      items: result.rows.map((row) => presentDoctorOrderedInvestigation(row as Record<string, unknown>)),
+      total,
+      page,
+      page_size: query.pageSize,
+      summary,
+    };
+  });
+
   app.get("/api/doctor-cases/:id", { preHandler: authenticate }, async (request) => {
     const seesAll = request.user.type === "super-admin" || request.user.type === "admin";
     if (!seesAll && request.user.role !== "Doctor") {
@@ -1011,6 +1148,65 @@ function readQueueQuery(query: unknown) {
     q,
     clinicId: clinicId || null,
     status: (status || null) as (typeof visitStatuses)[number] | null,
+  };
+}
+
+const doctorInvestigationStatuses = ["in_progress", "completed"] as const;
+
+function readDoctorInvestigationQuery(query: unknown) {
+  const source = query !== null && typeof query === "object" ? query as Record<string, unknown> : {};
+  const text = (key: string) => (typeof source[key] === "string" ? source[key].trim() : "");
+  const page = Number(text("page") || "1");
+  const pageSize = Number(text("page_size") || "50");
+  const q = text("q");
+  const clinicId = text("clinic_id");
+  const overallStatus = text("overall_status");
+  if (!Number.isInteger(page) || page < 1) throw new ApplicationError(422, "invalid_query", "Page must be 1 or greater");
+  if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) {
+    throw new ApplicationError(422, "invalid_query", "Page size must be between 1 and 100");
+  }
+  if (q.length > 200) throw new ApplicationError(422, "invalid_query", "Search is too long");
+  if (clinicId && !isUuid(clinicId)) throw new ApplicationError(422, "invalid_query", "Unknown clinic");
+  if (overallStatus && !doctorInvestigationStatuses.includes(overallStatus as (typeof doctorInvestigationStatuses)[number])) {
+    throw new ApplicationError(422, "invalid_query", "Unknown status");
+  }
+  return {
+    page,
+    pageSize,
+    q,
+    clinicId: clinicId || null,
+    overallStatus: (overallStatus || null) as (typeof doctorInvestigationStatuses)[number] | null,
+  };
+}
+
+function presentDoctorOrderedInvestigation(row: Record<string, unknown>) {
+  const casePriority = row.case_priority === "stable" || row.case_priority === "urgent" || row.case_priority === "emergency"
+    ? row.case_priority
+    : null;
+  const phase = row.investigation_phase === "awaiting_collection"
+    || row.investigation_phase === "collected"
+    || row.investigation_phase === "at_lab"
+    || row.investigation_phase === "results_ready"
+    ? row.investigation_phase
+    : null;
+  return {
+    visit_id: String(row.visit_id),
+    visit_number: typeof row.visit_number === "string" ? row.visit_number : "",
+    patient_id: String(row.patient_id),
+    clinic_id: String(row.clinic_id),
+    hotel_room_no: typeof row.hotel_room_no === "string" ? row.hotel_room_no : null,
+    visit_status: String(row.visit_status),
+    clinic_name: String(row.clinic_name),
+    hotel_name: String(row.hotel_name),
+    patient_name: String(row.patient_name),
+    patient_mrn: String(row.patient_mrn),
+    case_priority: casePriority,
+    investigation_phase: phase,
+    test_count: Number(row.test_count ?? 0),
+    completed_count: Number(row.completed_count ?? 0),
+    open_count: Number(row.open_count ?? 0),
+    overall_status: row.overall_status === "completed" ? "completed" : "in_progress",
+    ordered_at: row.ordered_at ? new Date(String(row.ordered_at)).toISOString() : null,
   };
 }
 

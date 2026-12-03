@@ -4,7 +4,7 @@ import { ApplicationError } from "@yaren/shared-kernel";
 
 export const userTypes = ["super-admin", "admin", "staff"] as const;
 export const manageableTypes = ["admin", "staff"] as const;
-export const roles = ["Doctor", "Nurse", "Receptionist", "Accountant", "CEO", "CTO"] as const;
+export const roles = ["Doctor", "Nurse", "Receptionist", "Accountant", "CEO", "CTO", "Lab Staff"] as const;
 
 export type Actor = { sub: string; type: (typeof userTypes)[number]; role: (typeof roles)[number] };
 

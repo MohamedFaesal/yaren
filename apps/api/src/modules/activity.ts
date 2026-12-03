@@ -69,7 +69,7 @@ export function noteActivity(request: FastifyRequest, note: ActivityNote) {
 }
 
 const actions = ["login", "logout", "create", "update", "delete", "view"] as const;
-const entities = ["user", "hotel", "hospital", "clinic", "patient", "session", "dashboard", "tourism", "activity", "role", "settings", "service", "medication", "procedure"] as const;
+const entities = ["user", "hotel", "hospital", "lab", "clinic", "patient", "session", "dashboard", "tourism", "activity", "role", "settings", "service", "medication", "procedure"] as const;
 
 export function startActivityLog(app: FastifyInstance, pool: pg.Pool) {
   app.get("/api/activity", { preHandler: authenticate }, async (request) => {
@@ -356,7 +356,7 @@ function describe(request: FastifyRequest, path: string, statusCode: number) {
     }
     return { action: "view", entity: "patient", entityId: null, actorLabel: null, summary: "Opened the doctor cases" };
   }
-  const entity = resource === "users" ? "user" : resource === "hotels" ? "hotel" : resource === "hospitals" ? "hospital" : resource === "clinics" ? "clinic" : resource === "patients" ? "patient" : resource === "roles" ? "role" : resource || null;
+  const entity = resource === "users" ? "user" : resource === "hotels" ? "hotel" : resource === "hospitals" ? "hospital" : resource === "labs" ? "lab" : resource === "clinics" ? "clinic" : resource === "patients" ? "patient" : resource === "roles" ? "role" : resource || null;
   const label = entity ?? "record";
   const named = name ? ` ${name}` : "";
   if (resource === "patients" && target === "lookup") {
@@ -412,7 +412,7 @@ function describe(request: FastifyRequest, path: string, statusCode: number) {
 }
 
 async function namedView(client: pg.PoolClient, entry: ActivityEntry) {
-  const table = entry.entity === "user" ? "users" : entry.entity === "hotel" ? "hotels" : entry.entity === "hospital" ? "hospitals" : entry.entity === "clinic" ? "clinics" : entry.entity === "patient" ? "patients" : entry.entity === "role" ? "access_roles" : null;
+  const table = entry.entity === "user" ? "users" : entry.entity === "hotel" ? "hotels" : entry.entity === "hospital" ? "hospitals" : entry.entity === "lab" ? "labs" : entry.entity === "clinic" ? "clinics" : entry.entity === "patient" ? "patients" : entry.entity === "role" ? "access_roles" : null;
   if (entry.action !== "view" || !table || !entry.entityId) return entry;
   const result = await client.query<{ name: string }>(`SELECT name FROM ${table} WHERE id = $1`, [entry.entityId]);
   const name = result.rows[0]?.name;

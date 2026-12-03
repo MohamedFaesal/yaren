@@ -12,6 +12,10 @@ import { HotelViewPage } from "./pages/HotelViewPage";
 import { HospitalFormPage } from "./pages/HospitalFormPage";
 import { HospitalsPage } from "./pages/HospitalsPage";
 import { HospitalViewPage } from "./pages/HospitalViewPage";
+import { LabFormPage } from "./pages/LabFormPage";
+import { LabsPage } from "./pages/LabsPage";
+import { LabViewPage } from "./pages/LabViewPage";
+import { LabWorkPage } from "./pages/LabWorkPage";
 import { ActivityPage } from "./pages/ActivityPage";
 import { RolesPage } from "./pages/RolesPage";
 import { RoleFormPage } from "./pages/RoleFormPage";
@@ -127,6 +131,10 @@ export function App() {
           <Route path="/hospitals/new" element={<HospitalFormPage token={session.token} actor={session.user} />} />
           <Route path="/hospitals/:id/edit" element={<HospitalFormPage token={session.token} actor={session.user} />} />
           <Route path="/hospitals/:id" element={<HospitalViewPage token={session.token} actor={session.user} />} />
+          <Route path="/labs" element={<LabsPage token={session.token} actor={session.user} />} />
+          <Route path="/labs/new" element={<LabFormPage token={session.token} actor={session.user} />} />
+          <Route path="/labs/:id/edit" element={<LabFormPage token={session.token} actor={session.user} />} />
+          <Route path="/labs/:id" element={<LabViewPage token={session.token} actor={session.user} />} />
           <Route path="/clinics" element={<ClinicsPage token={session.token} actor={session.user} />} />
           <Route path="/clinics/new" element={<ClinicFormPage token={session.token} actor={session.user} />} />
           <Route path="/clinics/:id/edit" element={<ClinicFormPage token={session.token} actor={session.user} />} />
@@ -134,6 +142,7 @@ export function App() {
           <Route path="/patients" element={<PatientsPage token={session.token} actor={session.user} />} />
           <Route path="/patients/triage" element={<TriagePage token={session.token} actor={session.user} />} />
           <Route path="/patients/investigations" element={<InvestigationsPage token={session.token} actor={session.user} />} />
+          <Route path="/patients/lab-work" element={<LabWorkPage token={session.token} actor={session.user} />} />
           <Route path="/patients/to-doctor" element={<DoctorCasesPage token={session.token} actor={session.user} />} />
           <Route path="/patients/to-doctor/:id/encounter" element={<EncounterPage token={session.token} actor={session.user} />} />
           <Route path="/patients/visits" element={<VisitsPage token={session.token} actor={session.user} />} />
@@ -207,7 +216,7 @@ function AppShell({
   }, [navOpen]);
 
   return (
-    <div className="min-h-screen bg-canvas lg:grid lg:grid-cols-[248px_minmax(0,1fr)]">
+    <div className="h-dvh overflow-hidden bg-canvas lg:grid lg:grid-cols-[248px_minmax(0,1fr)]">
       {navOpen ? (
         <button
           type="button"
@@ -218,12 +227,12 @@ function AppShell({
       ) : null}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-[min(18rem,85vw)] flex-col bg-shell px-3 py-5 text-white transition-transform duration-200 ease-out lg:static lg:z-auto lg:w-auto lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex h-dvh w-[min(18rem,85vw)] min-h-0 flex-col bg-shell px-3 py-5 text-white transition-transform duration-200 ease-out lg:static lg:z-auto lg:h-full lg:w-auto lg:translate-x-0 ${
           navOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full lg:translate-x-0"
         }`}
         aria-label="Main navigation"
       >
-        <div className="mb-5 flex items-center justify-between gap-3 border-b border-white/10 px-2 pb-5">
+        <div className="mb-5 flex shrink-0 items-center justify-between gap-3 border-b border-white/10 px-2 pb-5">
           <img src="/yaren-logo-white.png" alt="Yaren Healthcare" className="h-16 w-auto max-w-full" />
           <button
             type="button"
@@ -234,7 +243,7 @@ function AppShell({
             <CloseIcon />
           </button>
         </div>
-        <nav className="flex flex-1 flex-col gap-1 overflow-y-auto">
+        <nav className="shell-scroll flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain pr-0.5">
           <NavSection title="Overview">
             <NavLink to="/" end className={navClass}><DashboardIcon />Dashboard</NavLink>
           </NavSection>
@@ -242,8 +251,11 @@ function AppShell({
             {canAct(user, "visit", "create") ? <NavLink to="/patients/register" className={navClass}><RegisterIcon />Register</NavLink> : null}
             {canSeeRegistrarDashboard(user) ? <RegistrarNavLink token={token} pathname={pathname} /> : null}
             {canAct(user, "triage", "view") ? <TriageNavLink token={token} pathname={pathname} /> : null}
-            {canAct(user, "triage", "view") || canAct(user, "visit", "view") ? (
+            {canAct(user, "triage", "view") || canAct(user, "visit", "view") || user.role === "Lab Staff" ? (
               <NavLink to="/patients/investigations" className={navClass}><InvestigationsIcon />Investigations</NavLink>
+            ) : null}
+            {user.role === "Lab Staff" || user.type === "super-admin" || user.type === "admin" ? (
+              <NavLink to="/patients/lab-work" className={navClass}><LabWorkIcon />Lab work</NavLink>
             ) : null}
             {canSeeDoctorCases(user) ? <DoctorCasesNavLink token={token} pathname={pathname} /> : null}
             {canSeeMonitoringHistory(user) ? <NavLink to="/patients/monitoring-history" className={navClass}><MonitorIcon />Monitoring History</NavLink> : null}
@@ -254,11 +266,12 @@ function AppShell({
           </NavSection>
           <NavSection
             title="Network"
-            show={canAct(user, "hotel", "view") || canAct(user, "clinic", "view") || canAct(user, "hospital", "view")}
+            show={canAct(user, "hotel", "view") || canAct(user, "clinic", "view") || canAct(user, "hospital", "view") || canAct(user, "lab", "view")}
           >
             {canAct(user, "hotel", "view") ? <NavLink to="/hotels" className={navClass}><HotelIcon />Hotels</NavLink> : null}
             {canAct(user, "clinic", "view") ? <NavLink to="/clinics" className={navClass}><ClinicIcon />Clinics</NavLink> : null}
             {canAct(user, "hospital", "view") ? <NavLink to="/hospitals" className={navClass}><HospitalIcon />Hospitals</NavLink> : null}
+            {canAct(user, "lab", "view") ? <NavLink to="/labs" className={navClass}><LabIcon />Laboratories</NavLink> : null}
           </NavSection>
           <NavSection
             title="People & access"
@@ -283,7 +296,7 @@ function AppShell({
             ) : null}
           </NavSection>
         </nav>
-        <div className="mt-4 flex items-center gap-3 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5">
+        <div className="mt-4 flex shrink-0 items-center gap-3 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5">
           <ProfileAvatar name={user.name} photoUrl={user.photo_url} />
           <span className="min-w-0">
             <span className="block truncate text-sm font-semibold text-white">{user.name}</span>
@@ -292,8 +305,8 @@ function AppShell({
         </div>
       </aside>
 
-      <div className="min-w-0">
-        <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-line bg-header px-4 py-3 backdrop-blur sm:px-5 lg:gap-4 lg:px-7 lg:py-3.5">
+      <div className="flex h-dvh min-h-0 min-w-0 flex-col overflow-hidden">
+        <header className="z-30 flex shrink-0 items-center justify-between gap-3 border-b border-line bg-header px-4 py-3 backdrop-blur sm:px-5 lg:gap-4 lg:px-7 lg:py-3.5">
           <div className="flex min-w-0 items-center gap-2.5">
             <button
               type="button"
@@ -318,7 +331,7 @@ function AppShell({
             </div>
           </div>
         </header>
-        <main className="px-4 py-4 sm:px-5 sm:py-5 lg:px-7 lg:py-6">{children}</main>
+        <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5 sm:py-5 lg:px-7 lg:py-6">{children}</main>
       </div>
     </div>
   );
@@ -699,7 +712,7 @@ function heading(pathname: string) {
     }
     return "Patient";
   }
-  const sectionNames: Record<string, string> = { "exchange-rates": "Exchange rates", users: "Users", hotels: "Hotels", hospitals: "Hospitals", clinics: "Clinics", visits: "Visits" };
+  const sectionNames: Record<string, string> = { "exchange-rates": "Exchange rates", users: "Users", hotels: "Hotels", hospitals: "Hospitals", labs: "Laboratories", clinics: "Clinics", visits: "Visits" };
   const name = sectionNames[section] ?? (section ? section.charAt(0).toUpperCase() + section.slice(1) : section);
   if (!id) return name;
   if (id === "new") return `New ${name.slice(0, -1).toLowerCase()}`;
@@ -749,6 +762,14 @@ function HotelIcon() {
 
 function HospitalIcon() {
   return <Icon><path d="M4 20V7l8-3 8 3v13" /><path d="M12 8.5v5M9.5 11h5" /><path d="M9 20v-3.5h6V20" /></Icon>;
+}
+
+function LabIcon() {
+  return <Icon><path d="M9 3h6" /><path d="M10 3v6l-4 8a3 3 0 0 0 2.6 4.5h6.8A3 3 0 0 0 18 17l-4-8V3" /><path d="M9 14h6" /></Icon>;
+}
+
+function LabWorkIcon() {
+  return <Icon><path d="M9 3h6" /><path d="M10 3v6l-4 8a3 3 0 0 0 2.6 4.5h6.8A3 3 0 0 0 18 17l-4-8V3" /><path d="M9 14h6" /><path d="M8 21h8" /></Icon>;
 }
 
 function ClinicIcon() {

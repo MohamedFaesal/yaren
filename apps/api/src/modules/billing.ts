@@ -7,6 +7,7 @@ import { authenticate, parse } from "../http.js";
 import { can, loadAccess, type Access } from "../permissions.js";
 import { fileUrl, saveInvoiceAttachment } from "../uploads.js";
 import { changed, noteActivity } from "./activity.js";
+import { lastExchangeRateSync, syncExchangeRates, XE_RATE_REFERENCE } from "./exchange-rate-sync.js";
 import { findVisitByNumber } from "./patients.js";
 import { renderInvoicePdf } from "./invoice-pdf.js";
 
@@ -446,7 +447,31 @@ export function registerBilling(app: FastifyInstance, pool: pg.Pool) {
        FROM exchange_rates r LEFT JOIN users u ON u.id = r.set_by
        ORDER BY r.created_at DESC LIMIT 60`,
     );
-    return { current: await currentRates(pool), history: history.rows };
+    return {
+      current: await currentRates(pool),
+      history: history.rows,
+      reference: XE_RATE_REFERENCE,
+      sync: lastExchangeRateSync(),
+    };
+  });
+
+  app.post("/api/exchange-rates/sync", { preHandler: authenticate }, async (request) => {
+    const access = await loadAccess(pool, request.user);
+    if (!access.bypass && !can(access, request.user.sub, { resource: "finance", action: "create" })) {
+      throw new ApplicationError(403, "forbidden", "Only finance managers can refresh exchange rates");
+    }
+    const sync = await syncExchangeRates(pool);
+    if (!sync.ok) throw new ApplicationError(502, "rate_sync_failed", sync.error || "Could not refresh exchange rates");
+    if (sync.updated.length > 0) {
+      noteActivity(request, {
+        summary: `Synced exchange rates from mid-market feed (XE.com reference): ${sync.updated.join(", ")}`,
+      });
+    }
+    return {
+      current: await currentRates(pool),
+      reference: XE_RATE_REFERENCE,
+      sync,
+    };
   });
 
   app.post("/api/exchange-rates", { preHandler: authenticate }, async (request) => {
@@ -456,9 +481,10 @@ export function registerBilling(app: FastifyInstance, pool: pg.Pool) {
     }
     const body = parse(rateSchema, request.body);
     const before = rateFor(await currentRates(pool), body.currency);
-    await pool.query("INSERT INTO exchange_rates (currency, rate, source, set_by) VALUES ($1, $2, $3, $4)", [body.currency, body.rate, body.source, request.user.sub]);
+    const source = body.source.trim() || XE_RATE_REFERENCE.source;
+    await pool.query("INSERT INTO exchange_rates (currency, rate, source, set_by) VALUES ($1, $2, $3, $4)", [body.currency, body.rate, source, request.user.sub]);
     noteActivity(request, { summary: `Updated the ${body.currency} exchange rate`, changes: [changed(`1 EUR in ${body.currency}`, String(before), String(body.rate))].filter((item) => item !== null) });
-    return { current: await currentRates(pool) };
+    return { current: await currentRates(pool), reference: XE_RATE_REFERENCE, sync: lastExchangeRateSync() };
   });
 }
 

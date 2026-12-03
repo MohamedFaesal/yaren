@@ -1,7 +1,7 @@
 import type { ProcedureDetails } from "@yaren/shared-kernel";
 
 export type UserType = "super-admin" | "admin" | "staff";
-export type Role = "Doctor" | "Nurse" | "Receptionist" | "Accountant" | "CEO" | "CTO";
+export type Role = "Doctor" | "Nurse" | "Receptionist" | "Accountant" | "CEO" | "CTO" | "Lab Staff";
 
 export type User = {
   id: string;
@@ -24,7 +24,7 @@ export type User = {
 
 export type ActionGrant = { level: "all" | "own" | "none"; allClinics: boolean; clinicIds: string[] };
 export type ResourceGrants = Record<"view" | "create" | "update" | "delete", ActionGrant>;
-export type Access = { bypass: boolean } & Record<"user" | "hotel" | "hospital" | "invoice" | "payment" | "finance" | "clinic" | "patient" | "visit" | "triage" | "activity" | "role", ResourceGrants>;
+export type Access = { bypass: boolean } & Record<"user" | "hotel" | "hospital" | "lab" | "invoice" | "payment" | "finance" | "clinic" | "patient" | "visit" | "triage" | "activity" | "role", ResourceGrants>;
 
 export type Permission = { id: string; resource: string; action: string; ownership: string; clinic_scoped: boolean; description: string };
 export type AccessRole = {
@@ -61,6 +61,31 @@ export type Hospital = {
 
 /** Active hospital as offered in the referral picker. */
 export type HospitalOption = { id: string; name: string; city: string; area: string; phone: string; emergency_phone: string };
+
+export type LabClinicRef = { id: string; name: string };
+export type LabStaffRef = { id: string; name: string; email: string; role: string };
+
+export type Lab = {
+  id: string;
+  name: string;
+  phone: string;
+  email: string;
+  address: string;
+  notes: string;
+  is_active: boolean;
+  clinics: LabClinicRef[];
+  staff: LabStaffRef[];
+  clinic_count: number;
+  staff_count: number;
+  work_count: number;
+  added_by: string;
+  added_by_name: string;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+};
+
+export type LabOption = { id: string; name: string; phone: string; email: string };
 
 export type TourismArea = { name: string; lat: number; lng: number };
 export type TourismCity = { name: string; lat: number; lng: number; areas: TourismArea[] };
@@ -605,6 +630,8 @@ export type EncounterInvestigation = {
   category?: string;
   status?: InvestigationStatus;
   requires_collection?: boolean;
+  lab_id?: string | null;
+  lab_name?: string | null;
   ordered_at?: string | null;
   ordered_by_name?: string | null;
   collected_at?: string | null;
@@ -617,6 +644,39 @@ export type EncounterInvestigation = {
   cancellation_reason?: string;
   result_file_url?: string | null;
   result_original_name?: string | null;
+};
+
+export type LabWorkItem = EncounterInvestigation & {
+  lab_id: string | null;
+  lab_name: string | null;
+};
+
+export type LabWorkVisit = {
+  visit_id: string;
+  visit_number?: string | null;
+  patient_id: string;
+  clinic_id: string;
+  clinic_name: string;
+  hotel_name: string;
+  hotel_room_no: string | null;
+  visit_status: string;
+  patient_name: string;
+  patient_mrn: string;
+  patient_gender: string | null;
+  patient_nationality: string | null;
+  patient_age_at_visit: number | null;
+  test_count: number;
+  completed_count: number;
+  overall_status: InvestigationVisitOverallStatus;
+  sent_at: string | null;
+};
+
+export type LabWorkPage = {
+  items: LabWorkVisit[];
+  total: number;
+  page: number;
+  page_size: number;
+  summary: { all: number; sent: number; partially_completed: number; completed: number };
 };
 
 export type VisitInvestigation = EncounterInvestigation & {
@@ -1227,6 +1287,42 @@ export type DoctorCasePage = {
   monitoring?: DoctorMonitoringRecord[];
   monitoring_visits?: DoctorMonitoringVisit[];
   attention?: DoctorAttentionItem[];
+};
+
+export type DoctorOrderedInvestigationStatus = "in_progress" | "completed";
+
+export type DoctorOrderedInvestigationVisit = {
+  visit_id: string;
+  visit_number: string;
+  patient_id: string;
+  clinic_id: string;
+  hotel_room_no: string | null;
+  visit_status: VisitCareStatus;
+  clinic_name: string;
+  hotel_name: string;
+  patient_name: string;
+  patient_mrn: string;
+  case_priority: CasePriority | null;
+  investigation_phase: InvestigationPhase | null;
+  test_count: number;
+  completed_count: number;
+  open_count: number;
+  overall_status: DoctorOrderedInvestigationStatus;
+  ordered_at: string | null;
+};
+
+export type DoctorOrderedInvestigationSummary = {
+  all: number;
+  in_progress: number;
+  completed: number;
+};
+
+export type DoctorOrderedInvestigationPage = {
+  items: DoctorOrderedInvestigationVisit[];
+  total: number;
+  page: number;
+  page_size: number;
+  summary: DoctorOrderedInvestigationSummary;
 };
 
 export type TriageQueueResult = {
