@@ -66,6 +66,7 @@ type FormState = {
   relevant_history: string[];
   relevant_history_items: TriageMedication[];
   initial_assessment: string;
+  initial_procedure: string;
   triage_category: TriageCategory | "";
   assigned_doctor_id: string;
 };
@@ -82,6 +83,7 @@ const emptyForm = (): FormState => ({
   relevant_history: [],
   relevant_history_items: [],
   initial_assessment: "",
+  initial_procedure: "",
   triage_category: "",
   assigned_doctor_id: "",
 });
@@ -886,7 +888,7 @@ export function TriagePage({ token, actor }: { token: string; actor: User }) {
                 <div className="min-h-0 flex-1 overflow-y-auto">
                   <div className="grid items-start gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_17rem] lg:p-5">
                     <div className="space-y-4">
-                  <Group title="Assessment" hint="What brought the patient in, and what the nurse found.">
+                  <Group title="Assessment" hint="What brought the patient in.">
                     <div>
                       <FieldLabel required>Chief complaint</FieldLabel>
                       <textarea
@@ -896,17 +898,6 @@ export function TriagePage({ token, actor }: { token: string; actor: User }) {
                         required
                         onChange={(event) => setForm((current) => ({ ...current, chief_complaint: event.target.value }))}
                         placeholder="Describe the main reason for the visit"
-                      />
-                    </div>
-                    <div>
-                      <FieldLabel required>Initial assessment</FieldLabel>
-                      <textarea
-                        className={`${field} min-h-24`}
-                        value={form.initial_assessment}
-                        disabled={readonly}
-                        required
-                        onChange={(event) => setForm((current) => ({ ...current, initial_assessment: event.target.value }))}
-                        placeholder="Nurse clinical notes"
                       />
                     </div>
                   </Group>
@@ -1035,9 +1026,29 @@ export function TriagePage({ token, actor }: { token: string; actor: User }) {
                       )}
                     </div>
                     </div>
+                    <div>
+                      <FieldLabel>Initial assessment</FieldLabel>
+                      <textarea
+                        className={`${field} min-h-24`}
+                        value={form.initial_assessment}
+                        disabled={readonly}
+                        onChange={(event) => setForm((current) => ({ ...current, initial_assessment: event.target.value }))}
+                        placeholder="Nurse clinical notes"
+                      />
+                    </div>
+                    <div>
+                      <FieldLabel>Initial procedure</FieldLabel>
+                      <textarea
+                        className={`${field} min-h-24`}
+                        value={form.initial_procedure}
+                        disabled={readonly}
+                        onChange={(event) => setForm((current) => ({ ...current, initial_procedure: event.target.value }))}
+                        placeholder="Any procedure done during triage"
+                      />
+                    </div>
                   </Group>
 
-                  <Group title="Decision" hint="Choose a doctor to send the patient on. Patient left does not need a doctor.">
+                  <Group title="Triage Note" hint="Choose a doctor to send the patient on. Patient left does not need a doctor.">
                     <div>
                       <FieldLabel required>Triage category</FieldLabel>
                     <div className="grid gap-2 sm:grid-cols-3">
@@ -1159,7 +1170,6 @@ function missingFields(form: FormState) {
   const missing: string[] = [];
   if (!form.chief_complaint.trim()) missing.push("Chief complaint");
   if (!form.temperature_c.trim() || !form.pulse.trim() || !form.respiratory_rate.trim() || !form.spo2.trim() || !/^\d{2,3}\/\d{2,3}$/.test(form.blood_pressure.trim())) missing.push("Vital signs");
-  if (!form.initial_assessment.trim()) missing.push("Nurse assessment");
   if (!form.triage_category) missing.push("Triage category");
   return missing;
 }
@@ -1321,6 +1331,8 @@ function printFormalTriage({
         </table>
         <h2>Initial assessment</h2>
         <div class="prose">${escapeHtml(form.initial_assessment.trim() || "—")}</div>
+        <h2>Initial procedure</h2>
+        <div class="prose">${escapeHtml(form.initial_procedure.trim() || "—")}</div>
         <table class="signs">
           <tr>
             <td><div class="line">Nurse signature · ${escapeHtml(nurseName)}</div></td>
@@ -1362,7 +1374,6 @@ function validateRequired(form: FormState, requireDoctor: boolean) {
   if ([form.temperature_c, form.pulse, form.respiratory_rate, form.spo2].some((value) => !Number.isFinite(Number(value)))) {
     return "Vital signs must be valid numbers";
   }
-  if (!form.initial_assessment.trim()) return "Enter the nurse initial assessment";
   if (!form.triage_category) return "Choose a triage category";
   if (requireDoctor && !form.assigned_doctor_id) return "Assign a doctor before sending";
   return null;
@@ -1388,6 +1399,7 @@ function formFromTriage(detail: TriageDetail): FormState {
     relevant_history: (triage.relevant_history ?? []).filter((item) => item !== "other"),
     relevant_history_items: historyItemsFromTriage(triage),
     initial_assessment: triage.initial_assessment ?? "",
+    initial_procedure: triage.initial_procedure ?? "",
     triage_category: triage.triage_category ?? "",
     assigned_doctor_id: triage.assigned_doctor_id ?? detail.visit.assigned_doctor_id ?? "",
   };
@@ -1413,6 +1425,7 @@ function payloadFromForm(form: FormState) {
     relevant_history_items: form.relevant_history_items,
     relevant_history_other: null,
     initial_assessment: form.initial_assessment.trim() || null,
+    initial_procedure: form.initial_procedure.trim() || null,
     triage_category: form.triage_category || null,
     assigned_doctor_id: form.assigned_doctor_id || null,
   };

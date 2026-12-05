@@ -53,6 +53,7 @@ const triageDraftSchema = z.object({
   relevant_history_items: z.array(medicationSchema).optional(),
   relevant_history_other: optionalText,
   initial_assessment: optionalText,
+  initial_procedure: optionalText,
   triage_category: z.union([z.enum(triageCategories), z.null()]).optional(),
   assigned_doctor_id: z.union([z.string().uuid(), z.null()]).optional(),
 });
@@ -69,7 +70,8 @@ const triageCompleteSchema = z.object({
   relevant_history: z.array(z.enum(historyKeys)).optional(),
   relevant_history_items: z.array(medicationSchema).optional(),
   relevant_history_other: optionalText,
-  initial_assessment: z.string().trim().min(1, "Enter the nurse initial assessment"),
+  initial_assessment: optionalText,
+  initial_procedure: optionalText,
   triage_category: z.enum(triageCategories, { error: "Choose a triage category" }),
   assigned_doctor_id: z.string().uuid({ error: "Assign a doctor" }),
 });
@@ -553,7 +555,7 @@ export function registerTriage(app: FastifyInstance, pool: pg.Pool) {
               EXTRACT(YEAR FROM age((v.created_at AT TIME ZONE 'UTC')::date, p.birthdate))::int AS patient_age_at_visit,
               t.chief_complaint, t.temperature_c, t.pulse, t.respiratory_rate, t.spo2, t.blood_pressure,
               t.allergies, t.medications, t.relevant_history, t.relevant_history_items, t.relevant_history_other,
-              t.initial_assessment, t.triage_category, t.completed_at AS triage_completed_at,
+              t.initial_assessment, t.initial_procedure, t.triage_category, t.completed_at AS triage_completed_at,
               d.name AS assigned_doctor_name, n.name AS completed_by_name,
               ps.name AS professional_service_name, ps.code AS professional_service_code,
               v.referral_note, v.referred_at, (SELECT rh.name FROM hospitals rh WHERE rh.id = v.referred_hospital_id) AS referred_hospital_name
@@ -1300,6 +1302,7 @@ async function upsertTriage(
          relevant_history_items = $11::jsonb,
          relevant_history_other = NULL,
          initial_assessment = $12,
+         initial_procedure = $17,
          triage_category = $13,
          assigned_doctor_id = $14::uuid,
          started_by = COALESCE(started_by, $15::uuid),
@@ -1325,18 +1328,19 @@ async function upsertTriage(
         body.assigned_doctor_id ?? null,
         actorId,
         complete,
+        body.initial_procedure ?? null,
       ],
     );
   } else {
     await db.query(
       `INSERT INTO patient_visit_triages (
          visit_id, chief_complaint, temperature_c, pulse, respiratory_rate, spo2, blood_pressure,
-         allergies, medications, relevant_history, relevant_history_items, initial_assessment,
+         allergies, medications, relevant_history, relevant_history_items, initial_assessment, initial_procedure,
          triage_category, assigned_doctor_id, started_by, started_at,
          completed_by, completed_at
        ) VALUES (
          $1, $2, $3, $4, $5, $6, $7,
-         $8::jsonb, $9::jsonb, $10::text[], $11::jsonb, $12,
+         $8::jsonb, $9::jsonb, $10::text[], $11::jsonb, $12, $18,
          $13, $14::uuid, $15::uuid, $16::timestamptz,
          CASE WHEN $17::boolean THEN $15::uuid ELSE NULL::uuid END,
          CASE WHEN $17::boolean THEN now() ELSE NULL::timestamptz END
@@ -1359,6 +1363,7 @@ async function upsertTriage(
         startedBy,
         startedAt,
         complete,
+        body.initial_procedure ?? null,
       ],
     );
   }

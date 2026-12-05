@@ -479,6 +479,7 @@ export type VisitTriage = {
   relevant_history_items?: TriageMedication[];
   relevant_history_other: string | null;
   initial_assessment: string | null;
+  initial_procedure: string | null;
   triage_category: TriageCategory | null;
   assigned_doctor_id: string | null;
   assigned_doctor_name?: string | null;
@@ -1145,6 +1146,7 @@ export type DoctorCaseDetail = DoctorCase & {
   relevant_history_items?: TriageMedication[];
   relevant_history_other: string | null;
   initial_assessment: string | null;
+  initial_procedure: string | null;
   completed_by_name: string | null;
 };
 

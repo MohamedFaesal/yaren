@@ -204,6 +204,7 @@ type CaseRow = {
   relevant_history_items: { name: string }[] | null;
   relevant_history_other: string | null;
   initial_assessment: string | null;
+  initial_procedure: string | null;
   triage_category: string | null;
   triage_completed_at: string | null;
   completed_by_name: string | null;
@@ -430,7 +431,7 @@ async function loadCase(pool: pg.Pool, user: { sub: string; type: string; role: 
             EXTRACT(YEAR FROM age((v.created_at AT TIME ZONE 'UTC')::date, p.birthdate))::int AS patient_age_at_visit,
             t.chief_complaint, t.temperature_c, t.pulse, t.respiratory_rate, t.spo2, t.blood_pressure,
             t.allergies, t.medications, t.relevant_history, t.relevant_history_items, t.relevant_history_other,
-            t.initial_assessment, t.triage_category, t.completed_at AS triage_completed_at,
+            t.initial_assessment, t.initial_procedure, t.triage_category, t.completed_at AS triage_completed_at,
             d.name AS assigned_doctor_name, nurse.name AS assigned_nurse_name, n.name AS completed_by_name
      FROM patient_visits v
      JOIN clinics c ON c.id = v.clinic_id

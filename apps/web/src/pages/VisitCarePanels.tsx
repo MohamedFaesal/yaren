@@ -36,6 +36,7 @@ export function TriageDetailsPanel({ triage }: { triage: VisitTriage | null }) {
         { label: "Category", value: triageCategoryLabel(triage.triage_category) },
         { label: "Chief complaint", value: triage.chief_complaint?.trim() || "—" },
         { label: "Initial assessment", value: triage.initial_assessment?.trim() || "—" },
+        { label: "Initial procedure", value: triage.initial_procedure?.trim() || "—" },
         { label: "Assigned doctor", value: triage.assigned_doctor_name || "—" },
         { label: "Started", value: triage.started_at ? `${formatWhen(triage.started_at)}${triage.started_by_name ? ` · ${triage.started_by_name}` : ""}` : "—" },
         { label: "Completed", value: triage.completed_at ? `${formatWhen(triage.completed_at)}${triage.completed_by_name ? ` · ${triage.completed_by_name}` : ""}` : "—" },

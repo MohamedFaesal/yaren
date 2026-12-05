@@ -1241,6 +1241,7 @@ function CasePanel({
             <div className="grid gap-2 sm:grid-cols-2">
               <Section tone="complaint" title="Chief complaint" icon={<ComplaintIcon />} body={detail.chief_complaint} />
               <Section tone="assessment" title="Initial assessment" icon={<NotesIcon />} body={detail.initial_assessment} />
+              {detail.initial_procedure?.trim() ? <Section tone="assessment" title="Initial procedure" icon={<NotesIcon />} body={detail.initial_procedure} /> : null}
               <Section tone="allergy" title="Allergies" icon={<AllergyIcon />} body={listText(detail.allergies.map((item) => item.reaction ? `${item.name} (${item.reaction})` : item.name))} />
               <Section tone="medication" title="Medications" icon={<MedsIcon />} body={listText(detail.medications.map((item) => item.name))} />
               <Section tone="history" title="Relevant history" icon={<HistoryIcon />} body={history.length ? history.join(", ") : null} />
