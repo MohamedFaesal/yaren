@@ -163,11 +163,11 @@ export function InvestigationsPage({ token, actor }: { token: string; actor: Use
           <meta charset="utf-8" />
           <title>${escapeHtml(fileName)}</title>
           <style>
-            body { margin: 0; font: 14px/1.45 Inter, ui-sans-serif, system-ui, sans-serif; color: #12263a; }
-            header { padding: 16px 20px; border-bottom: 1px solid #e1e8ec; }
+            body { margin: 0; font: 14px/1.45 Inter, ui-sans-serif, system-ui, sans-serif; color: #232628; }
+            header { padding: 16px 20px; border-bottom: 1px solid #E8E1D8; }
             h1 { margin: 4px 0 0; font-size: 18px; }
-            .eyebrow { margin: 0; color: #0f7f91; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
-            .meta { margin-top: 8px; color: #6b7f8f; font-size: 12px; }
+            .eyebrow { margin: 0; color: #195A5E; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
+            .meta { margin-top: 8px; color: #61686D; font-size: 12px; }
             .frame { width: 100%; height: calc(100vh - 96px); border: 0; }
             img { display: block; max-width: 100%; margin: 16px auto; }
           </style>
@@ -569,8 +569,10 @@ function StableMark() {
 
 function AlertMark() {
   return (
-    <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="currentColor" aria-hidden="true">
-      <path d="M12 3.2 22 20.2H2L12 3.2Zm0 6.2a.9.9 0 0 0-.9.9v4.2a.9.9 0 1 0 1.8 0V10.3a.9.9 0 0 0-.9-.9Zm0 8.2a1.05 1.05 0 1 0 0 2.1 1.05 1.05 0 0 0 0-2.1Z" />
+    <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
+      <path d="M12 9v4" />
+      <path d="M12 17h.01" />
     </svg>
   );
 }
@@ -578,7 +580,7 @@ function AlertMark() {
 function StatusMark({ status }: { status?: string }) {
   if (status === "completed" || status === "result_uploaded") {
     return (
-      <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+      <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
         <path d="M5 12.5 9.2 17 19 7" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
     );
@@ -598,7 +600,7 @@ function shortName(name?: string | null) {
 
 function SearchIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
       <circle cx="11" cy="11" r="6.5" />
       <path d="M16 16.5 20 20.5" strokeLinecap="round" />
     </svg>
@@ -607,7 +609,7 @@ function SearchIcon() {
 
 function FlaskIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
       <path d="M9 3h6M10 3v6L5.5 18.2A3 3 0 0 0 8.1 22h7.8a3 3 0 0 0 2.6-3.8L14 9V3" strokeLinejoin="round" />
     </svg>
   );
@@ -615,15 +617,16 @@ function FlaskIcon() {
 
 function PlaneIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="currentColor" aria-hidden="true">
-      <path d="M21.5 4.2 3.2 11.1c-.8.3-.8 1.4.1 1.6l5.2 1.3 1.4 5.1c.2.8 1.3.9 1.7.2l2.2-3.6 5.2 4.1c.6.5 1.6.1 1.7-.7l2.2-13.2c.2-.9-.7-1.6-1.4-1.3Z" />
+    <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z" />
+      <path d="m21.854 2.147-10.94 10.939" />
     </svg>
   );
 }
 
 function CalendarIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
       <rect x="4" y="5" width="16" height="15" rx="2" />
       <path d="M8 3.5v3M16 3.5v3M4 10h16" strokeLinecap="round" />
     </svg>
@@ -632,7 +635,7 @@ function CalendarIcon() {
 
 function FileIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
       <path d="M7 3.5h7l5 5V20a1.5 1.5 0 0 1-1.5 1.5h-10.5A1.5 1.5 0 0 1 5.5 20V5A1.5 1.5 0 0 1 7 3.5Z" />
       <path d="M14 3.5V9h5" />
     </svg>
@@ -641,7 +644,7 @@ function FileIcon() {
 
 function UploadIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
       <path d="M12 16V5M8 8.5 12 4.5 16 8.5" strokeLinecap="round" strokeLinejoin="round" />
       <path d="M5 19.5h14" strokeLinecap="round" />
     </svg>
@@ -650,7 +653,7 @@ function UploadIcon() {
 
 function EyeIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
       <path d="M2.5 12S6.2 6.5 12 6.5 21.5 12 21.5 12 17.8 17.5 12 17.5 2.5 12 2.5 12Z" />
       <circle cx="12" cy="12" r="2.5" />
     </svg>
@@ -659,7 +662,7 @@ function EyeIcon() {
 
 function PrintIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M6 9V3h12v6" />
       <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
       <rect x="6" y="14" width="12" height="7" rx="1" />

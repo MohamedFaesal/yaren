@@ -773,7 +773,7 @@ function NursingTaskList({ items }: { items: ProcedureOrder[] }) {
         {items.map((item) => (
           <li key={item.id} className="rounded-lg border border-line-soft bg-surface-2 px-3 py-2" title={item.code || undefined}>
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <svg viewBox="0 0 20 20" className="h-4 w-4 shrink-0 text-success" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <svg viewBox="0 0 20 20" className="h-4 w-4 shrink-0 text-success" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <circle cx="10" cy="10" r="7" />
                 <path d="M7 10.2l2 2 4-4.4" />
               </svg>
@@ -1018,7 +1018,7 @@ export function SendToLabDialog({
         onMouseDown={(event) => event.stopPropagation()}
       >
         <span className="grid h-11 w-11 place-items-center rounded-full bg-panel text-blue" aria-hidden="true">
-          <svg viewBox="0 0 20 20" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <svg viewBox="0 0 20 20" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
             <path d="M7.5 2.5h5" />
             <path d="M8.5 2.5v5l-3.2 6.4A2.4 2.4 0 0 0 7.4 17.5h5.2a2.4 2.4 0 0 0 2.1-3.6L11.5 7.5v-5" />
             <path d="M7.5 12.5h5" />
@@ -1170,15 +1170,15 @@ export function TestsOrderedModal({
           <meta charset="utf-8" />
           <title>Tests ordered ${escapeHtml(item.patient_name)}</title>
           <style>
-            body { margin: 24px; color: #12263a; font: 14px/1.45 Inter, ui-sans-serif, system-ui, sans-serif; }
+            body { margin: 24px; color: #232628; font: 14px/1.45 Inter, ui-sans-serif, system-ui, sans-serif; }
             h1 { margin: 4px 0 0; font-size: 22px; }
-            .eyebrow { margin: 0; color: #0f7f91; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
+            .eyebrow { margin: 0; color: #195A5E; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
             table { width: 100%; border-collapse: collapse; margin-top: 20px; }
-            th, td { border: 1px solid #d0dbe1; padding: 8px 10px; text-align: left; vertical-align: top; }
-            th { background: #f4f7f8; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; }
+            th, td { border: 1px solid #D8CDBF; padding: 8px 10px; text-align: left; vertical-align: top; }
+            th { background: #F5F2EC; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; }
             .facts { margin-top: 16px; }
             .facts td { width: 50%; }
-            .label { display: block; color: #6b7f8f; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+            .label { display: block; color: #61686D; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
             .code { font-family: ui-monospace, monospace; font-weight: 700; white-space: nowrap; }
           </style>
         </head>
@@ -2324,7 +2324,7 @@ export function PriorityChip({ priority }: { priority?: CasePriority | null }) {
 
 function PriorityStableIcon({ className = "h-4 w-4" }: { className?: string }) {
   return (
-    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <circle cx="12" cy="12" r="8" />
       <path d="M8.5 12.5l2.2 2.2 4.8-5.2" />
     </svg>
@@ -2333,7 +2333,7 @@ function PriorityStableIcon({ className = "h-4 w-4" }: { className?: string }) {
 
 function PriorityUrgentIcon({ className = "h-4 w-4" }: { className?: string }) {
   return (
-    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M12 3.5l9 16H3l9-16z" />
       <path d="M12 10v4" />
       <path d="M12 17h.01" />
@@ -2343,7 +2343,7 @@ function PriorityUrgentIcon({ className = "h-4 w-4" }: { className?: string }) {
 
 function PriorityEmergencyIcon({ className = "h-4 w-4" }: { className?: string }) {
   return (
-    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M12 3v4" />
       <path d="M12 17v4" />
       <path d="M4.9 6.5l2.8 2.8" />
@@ -2357,7 +2357,7 @@ function PriorityEmergencyIcon({ className = "h-4 w-4" }: { className?: string }
 
 function PriorityMissingIcon({ className = "h-4 w-4" }: { className?: string }) {
   return (
-    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <circle cx="12" cy="12" r="8" />
       <path d="M12 8v5" />
       <path d="M12 16h.01" />
@@ -2740,7 +2740,7 @@ function TimelineCell({ value, check, trend }: { value: number | string | null; 
 
 function PrintIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M6 9V3h12v6" />
       <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
       <rect x="6" y="14" width="12" height="7" rx="1" />
@@ -2799,7 +2799,7 @@ function MonitorIcon() {
 }
 function Icon({ children }: { children: ReactNode }) {
   return (
-    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       {children}
     </svg>
   );

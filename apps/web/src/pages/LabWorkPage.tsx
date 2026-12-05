@@ -145,8 +145,8 @@ export function LabWorkPage({ token, actor }: { token: string; actor: User }) {
           <meta charset="utf-8" />
           <title>${escapeHtml(fileName)}</title>
           <style>
-            body { margin: 0; background: #f4f7f8; color: #12263a; font: 14px/1.45 Inter, ui-sans-serif, system-ui, sans-serif; }
-            header { padding: 16px 20px; background: #fff; border-bottom: 1px solid #d0dbe1; }
+            body { margin: 0; background: #F5F2EC; color: #232628; font: 14px/1.45 Inter, ui-sans-serif, system-ui, sans-serif; }
+            header { padding: 16px 20px; background: #fff; border-bottom: 1px solid #D8CDBF; }
             h1 { margin: 0; font-size: 18px; }
             .frame { width: 100%; height: calc(100vh - 64px); border: 0; }
             img { display: block; max-width: 100%; margin: 16px auto; }
@@ -527,7 +527,7 @@ function escapeHtml(value: string) {
 
 function SearchIcon() {
   return (
-    <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+    <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
       <circle cx="9" cy="9" r="5.5" />
       <path d="m13.5 13.5 3 3" />
     </svg>
@@ -536,7 +536,7 @@ function SearchIcon() {
 
 function EyeIcon() {
   return (
-    <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M2.5 10S5.5 5.5 10 5.5 17.5 10 17.5 10 14.5 14.5 10 14.5 2.5 10 2.5 10Z" />
       <circle cx="10" cy="10" r="2" />
     </svg>
@@ -545,7 +545,7 @@ function EyeIcon() {
 
 function PrintIcon() {
   return (
-    <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M5.5 7V3.5h9V7" />
       <path d="M5.5 13.5H4A1.5 1.5 0 0 1 2.5 12V8.5A1.5 1.5 0 0 1 4 7h12a1.5 1.5 0 0 1 1.5 1.5V12a1.5 1.5 0 0 1-1.5 1.5h-1.5" />
       <rect x="5.5" y="11.5" width="9" height="5" rx="1" />

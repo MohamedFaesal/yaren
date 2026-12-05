@@ -212,12 +212,12 @@ function RecordHeader({ record }: { record: VisitRecord }) {
         <HeaderTile icon={<CalendarGlyph />} label="Registration" value={timeOrDate(record.timeline.registered_at, singleDay)} hint={dateOnly(record.timeline.registered_at)} />
         <HeaderTile icon={<CheckGlyph />} label="Completion" value={record.timeline.completed_at ? timeOrDate(record.timeline.completed_at, singleDay) : "—"} hint={dateOnly(record.timeline.completed_at)} />
         <HeaderTile icon={<TimerGlyph />} label="Total Visit Duration" value={duration ?? "In progress"} tone={duration ? "bg-success-soft text-success" : undefined} mono={Boolean(duration)} />
-        <HeaderTile icon={<DoorGlyph />} label="Outcome" value={outcomeLabel(record.timeline.outcome)} tone={record.timeline.outcome === "referred" ? "bg-violet-50 text-violet-700" : undefined} />
+        <HeaderTile icon={<DoorGlyph />} label="Outcome" value={outcomeLabel(record.timeline.outcome)} tone={record.timeline.outcome === "referred" ? "bg-amaranth-soft text-amaranth" : undefined} />
         <HeaderTile
           icon={<HospitalGlyph />}
           label="Referred to Hospital"
           value={record.visit.referred_hospital_name ?? (record.timeline.outcome === "referred" ? "Not recorded" : "No")}
-          tone="bg-violet-50 text-violet-700"
+          tone="bg-amaranth-soft text-amaranth"
         />
       </div>
     </div>
@@ -439,7 +439,7 @@ function MedicalReportView({ record, text }: { record: VisitRecord; text: VisitR
               <p className="mt-1 text-xs text-warning">Add the doctor’s specialty, syndicate number, and signature under Users → Report details.</p>
             ) : null}
           </div>
-          <img src="/yaren-seal-gold.png" alt="Yaren seal" className="h-20 w-20 rounded-full border-2 border-gold/50 bg-white object-contain p-1.5" />
+          <img src="/yaren-mark.svg" alt="Yaren seal" className="h-20 w-20 rounded-full border-2 border-gold/50 bg-white object-contain p-1.5" />
         </footer>
       </article>
     </div>
@@ -884,30 +884,30 @@ export function visitDocumentHtml(kind: "summary" | "report", record: VisitRecor
 <style>
   @page { size: A4; margin: 14mm 14mm 16mm; }
   * { box-sizing: border-box; }
-  body { margin: 0; color: #1d2b26; font: 12.5px/1.5 "Segoe UI", Inter, system-ui, sans-serif; background: #eef1f0; }
+  body { margin: 0; color: #232628; font: 12.5px/1.5 "Segoe UI", Inter, system-ui, sans-serif; background: #F8F4F0; }
   .page { width: 210mm; min-height: 297mm; margin: 12px auto; background: #fff; padding: 14mm; position: relative; box-shadow: 0 2px 12px rgba(0,0,0,.08); }
   @media print { body { background: #fff; } .page { margin: 0; box-shadow: none; width: auto; min-height: auto; padding: 0; } }
   .logo { height: 58px; }
-  h1 { margin: 10px 0 0; font-size: 30px; color: #163d2e; border-left: 4px solid #6d9a72; padding-left: 10px; line-height: 1.1; }
-  .subtitle { margin: 2px 0 0 14px; font-size: 16px; color: #2c4a3d; }
+  h1 { margin: 10px 0 0; font-size: 30px; color: #0C3B36; border-left: 4px solid #87AA97; padding-left: 10px; line-height: 1.1; }
+  .subtitle { margin: 2px 0 0 14px; font-size: 16px; color: #195A5E; }
   .info { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin: 16px 0 6px; }
-  .info > div + div { border-left: 1px solid #b9c3bf; padding-left: 18px; }
-  .info h3, .block h2 { margin: 0 0 4px; font-size: 16px; color: #163d2e; border-left: 4px solid #d08a45; padding-left: 8px; }
+  .info > div + div { border-left: 1px solid #D4C3B1; padding-left: 18px; }
+  .info h3, .block h2 { margin: 0 0 4px; font-size: 16px; color: #0C3B36; border-left: 4px solid #C8A96A; padding-left: 8px; }
   .info table { border-collapse: collapse; } .info td { padding: 1px 0; vertical-align: top; } .info td:first-child { font-weight: 700; padding-right: 14px; white-space: nowrap; }
-  .badge { display: inline-block; background: #dff3e4; color: #1f6b3a; border-radius: 6px; padding: 0 8px; font-weight: 700; }
-  .block { border-top: 1px solid #c9d1ce; padding: 8px 0 6px; break-inside: avoid; }
-  .block p, .block ul { margin: 2px 0 0 12px; } .block ul { padding-left: 16px; } .muted { color: #8a9893; }
-  .sub { font-weight: 400; font-size: 13px; color: #4b5d56; }
-  .vitals { display: grid; grid-template-columns: repeat(5, 1fr); background: #f1f4f2; border-radius: 10px; margin: 4px 0 0 12px; }
-  .vitals div { padding: 6px 10px; } .vitals div + div { border-left: 1px solid #c9d1ce; } .vitals span { display: block; font-size: 11px; color: #4b5d56; } .vitals b { font-size: 13px; }
+  .badge { display: inline-block; background: #E9F6EE; color: #1F6B40; border-radius: 6px; padding: 0 8px; font-weight: 700; }
+  .block { border-top: 1px solid #D8CDBF; padding: 8px 0 6px; break-inside: avoid; }
+  .block p, .block ul { margin: 2px 0 0 12px; } .block ul { padding-left: 16px; } .muted { color: #787F85; }
+  .sub { font-weight: 400; font-size: 13px; color: #464C50; }
+  .vitals { display: grid; grid-template-columns: repeat(5, 1fr); background: #F5F2EC; border-radius: 10px; margin: 4px 0 0 12px; }
+  .vitals div { padding: 6px 10px; } .vitals div + div { border-left: 1px solid #D8CDBF; } .vitals span { display: block; font-size: 11px; color: #464C50; } .vitals b { font-size: 13px; }
   .sign { display: flex; justify-content: space-between; align-items: center; margin-top: 18px; padding-top: 10px; break-inside: avoid; }
-  .sign .who { border-right: 1px solid #b9c3bf; padding-right: 30px; min-width: 55%; }
-  .sign img.sig { height: 54px; display: block; margin-bottom: 2px; } .sign .name { font-size: 17px; font-weight: 700; color: #163d2e; }
-  .seal { width: 112px; height: 112px; border-radius: 50%; border: 2px solid #a5845c; padding: 10px; background: #fff; object-fit: contain; }
-  .footer { display: flex; justify-content: space-between; gap: 14px; margin-top: 16px; padding-top: 10px; border-top: 2px solid #d08a45; font-size: 12px; break-inside: avoid; }
-  .footer .c { display: flex; gap: 8px; } .footer .c b { color: #b0703a; font-size: 15px; }
+  .sign .who { border-right: 1px solid #D4C3B1; padding-right: 30px; min-width: 55%; }
+  .sign img.sig { height: 54px; display: block; margin-bottom: 2px; } .sign .name { font-size: 17px; font-weight: 700; color: #0C3B36; }
+  .seal { width: 112px; height: 112px; border-radius: 50%; border: 2px solid #C8A96A; padding: 10px; background: #fff; object-fit: contain; }
+  .footer { display: flex; justify-content: space-between; gap: 14px; margin-top: 16px; padding-top: 10px; border-top: 2px solid #C8A96A; font-size: 12px; break-inside: avoid; }
+  .footer .c { display: flex; gap: 8px; } .footer .c b { color: #8A6A32; font-size: 15px; }
 </style></head><body><div class="page">
-  <img class="logo" src="${origin}/yaren-logo-gold.png" alt="YAREN Healthcare">
+  <img class="logo" src="${origin}/yaren-logo.svg" alt="YAREN Healthcare">
   <h1>${kind === "report" ? "Medical Report" : "Visit Summary"}</h1>
   <p class="subtitle">${kind === "report" ? "Outpatient Visit Report" : "Clinic Consultation Report"}</p>
   <div class="info">
@@ -936,7 +936,7 @@ export function visitDocumentHtml(kind: "summary" | "report", record: VisitRecor
       ${doctor?.specialty ? `<div>${escapeHtml(doctor.specialty)}</div>` : ""}
       ${doctor?.syndicate_number ? `<div>Egyptian Medical Syndicate No.: ${escapeHtml(doctor.syndicate_number)}</div>` : ""}
     </div>
-    <img class="seal" src="${origin}/yaren-seal-gold.png" alt="YAREN seal">
+    <img class="seal" src="${origin}/yaren-mark.svg" alt="YAREN seal">
   </div>
   <div class="footer">${contact}</div>
 </div></body></html>`;
@@ -1034,7 +1034,7 @@ function clockBetween(start: string, end: string) {
 /* ───────────────────────── icons ───────────────────────── */
 
 function Glyph({ children }: { children: ReactNode }) {
-  return <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>;
+  return <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>;
 }
 const ListGlyph = () => <Glyph><path d="M9 6h11M9 12h11M9 18h11" /><circle cx="4.5" cy="6" r="1" /><circle cx="4.5" cy="12" r="1" /><circle cx="4.5" cy="18" r="1" /></Glyph>;
 const ReportGlyph = () => <Glyph><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /><path d="M9 13h6M9 17h6" /></Glyph>;

@@ -431,8 +431,8 @@ export function DoctorCasesPage({ token, actor }: { token: string; actor: User }
                 shortLabel="Investigations"
                 count={investigationBadge}
                 selected={activeTab === "investigations"}
-                tone="border-[#7c3aed] text-[#7c3aed]"
-                countTone="bg-[#7c3aed]/10 text-[#7c3aed]"
+                tone="border-amaranth text-amaranth"
+                countTone="bg-amaranth/10 text-amaranth"
                 onSelect={chooseTab}
               />
             </div>
@@ -464,7 +464,7 @@ export function DoctorCasesPage({ token, actor }: { token: string; actor: User }
                   <StatusPill label="Waiting for Sample Collection" count={summary.awaiting_collection} active={focus === "awaiting_collection"} onClick={() => chooseFocus("awaiting_collection")} dot="bg-warning" tint="bg-warning-soft" />
                   <StatusPill label="Sample Collected" count={summary.collected} active={focus === "collected"} onClick={() => chooseFocus("collected")} dot="bg-warning" tint="bg-warning-soft" />
                   <StatusPill label="Sent to Lab" count={summary.at_lab} active={focus === "at_lab"} onClick={() => chooseFocus("at_lab")} dot="bg-warning" tint="bg-warning-soft" />
-                  <StatusPill label="Results Ready" count={summary.results_ready} active={focus === "results_ready"} onClick={() => chooseFocus("results_ready")} dot="bg-[#7c3aed]" tint="bg-[#7c3aed]/10" />
+                  <StatusPill label="Results Ready" count={summary.results_ready} active={focus === "results_ready"} onClick={() => chooseFocus("results_ready")} dot="bg-amaranth" tint="bg-amaranth/10" />
                   <StatusPill label="Under Nursing Care" count={summary.under_nursing_care} active={focus === "under_nursing_care"} onClick={() => chooseFocus("under_nursing_care")} dot="bg-success" tint="bg-success-soft" />
                   <StatusPill label="Encounter Complete" count={summary.encounter_complete} active={focus === "encounter_complete"} onClick={() => chooseFocus("encounter_complete")} dot="bg-success" tint="bg-success-soft" />
                 </QueueFilterGroup>
@@ -807,11 +807,11 @@ function DoctorInvestigationsDialog({
           <meta charset="utf-8" />
           <title>${escapeHtml(fileName)}</title>
           <style>
-            body { margin: 0; font: 14px/1.45 Inter, ui-sans-serif, system-ui, sans-serif; color: #12263a; }
-            header { padding: 16px 20px; border-bottom: 1px solid #e1e8ec; }
+            body { margin: 0; font: 14px/1.45 Inter, ui-sans-serif, system-ui, sans-serif; color: #232628; }
+            header { padding: 16px 20px; border-bottom: 1px solid #E8E1D8; }
             h1 { margin: 4px 0 0; font-size: 18px; }
-            .eyebrow { margin: 0; color: #0f7f91; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
-            .meta { margin-top: 8px; color: #6b7f8f; font-size: 12px; }
+            .eyebrow { margin: 0; color: #195A5E; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
+            .meta { margin-top: 8px; color: #61686D; font-size: 12px; }
             .frame { width: 100%; height: calc(100vh - 96px); border: 0; }
             img { display: block; max-width: 100%; margin: 16px auto; }
           </style>
@@ -1086,7 +1086,7 @@ function StartEncounterLink({
 
 function ViewDetailsIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
       <circle cx="12" cy="12" r="2.5" />
     </svg>
@@ -1095,7 +1095,7 @@ function ViewDetailsIcon() {
 
 function ArrowIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M5 12h14" />
       <path d="m13 6 6 6-6 6" />
     </svg>
@@ -1193,7 +1193,7 @@ function CasePanel({
                 <QueueStatus status={chart.status} monitoring={chart.monitoring_status} phase={phase} />
                 <VisitTypeBox type={chart.visit_type} service={chart.professional_service_name} code={chart.professional_service_code} />
                 {detail?.referred_hospital_name ? (
-                  <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-700" title={detail.referral_note || undefined}>
+                  <span className="rounded-full bg-amaranth-soft px-2 py-0.5 text-[11px] font-semibold text-amaranth" title={detail.referral_note || undefined}>
                     Referred to {detail.referred_hospital_name}
                   </span>
                 ) : null}
@@ -1575,7 +1575,7 @@ function AttentionDialog({
 
 function AttentionFocusIcon({ active }: { active?: boolean }) {
   return (
-    <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {/* Earpieces + tubing */}
       <path d="M7.25 3.75v5.9a3.75 3.75 0 0 0 7.5 0V7.5" />
       <path d="M7.25 3.75H5.9a1.35 1.35 0 0 0 0 2.7h1.35" />
@@ -1583,7 +1583,7 @@ function AttentionFocusIcon({ active }: { active?: boolean }) {
       {/* Tube to chest piece */}
       <path d="M14.75 7.5c2.85 0 4.85 2 4.85 4.75a3.35 3.35 0 0 1-3.35 3.35" />
       <circle cx="14.7" cy="18.05" r="2.45" />
-      <circle cx="14.7" cy="18.05" r="0.85" fill="currentColor" stroke="none" />
+      <path d="M14.7 18.05h.01" />
       {/* Priority flare */}
       <path d="M4.6 13.4 7.7 19H1.5Z" fill={active ? "currentColor" : "none"} />
       <path d="M4.6 13.4 7.7 19H1.5Z" />
@@ -2366,7 +2366,7 @@ function AnalyticsRail({
           <div
             className="h-24 w-24 shrink-0 rounded-full"
             style={{
-              background: `conic-gradient(#c23b3b 0 ${(summary.emergency / triageTotal) * 100}%, #d97706 ${(summary.emergency / triageTotal) * 100}% ${((summary.emergency + summary.urgent) / triageTotal) * 100}%, #1f8a5b ${((summary.emergency + summary.urgent) / triageTotal) * 100}% 100%)`,
+              background: `conic-gradient(#D84B4B 0 ${(summary.emergency / triageTotal) * 100}%, #C07E1F ${(summary.emergency / triageTotal) * 100}% ${((summary.emergency + summary.urgent) / triageTotal) * 100}%, #3F9B62 ${((summary.emergency + summary.urgent) / triageTotal) * 100}% 100%)`,
             }}
             aria-hidden="true"
           />
@@ -3417,7 +3417,7 @@ function abnormalBloodPressure(value: string | null) {
 
 function Icon({ children }: { children: ReactNode }) {
   return (
-    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       {children}
     </svg>
   );

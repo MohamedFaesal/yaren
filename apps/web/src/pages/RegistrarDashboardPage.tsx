@@ -42,12 +42,12 @@ const stageLook: Record<string, StageLook> = {
   waiting_for_triage: { tile: "bg-warning-soft text-warning", chip: "bg-warning-soft text-warning", icon: <ClockGlyph /> },
   to_doctor: { tile: "bg-panel text-blue", chip: "bg-panel text-blue", icon: <WaitingGlyph /> },
   with_the_doctor: { tile: "bg-success-soft text-success", chip: "bg-success-soft text-success", icon: <StethoscopeGlyph /> },
-  waiting_for_investigations: { tile: "bg-violet-50 text-violet-700", chip: "bg-violet-50 text-violet-700", icon: <FlaskGlyph /> },
+  waiting_for_investigations: { tile: "bg-amaranth-soft text-amaranth", chip: "bg-amaranth-soft text-amaranth", icon: <FlaskGlyph /> },
   waiting_for_doctor_review: { tile: "bg-panel-strong text-blue-strong", chip: "bg-panel-strong text-blue-strong", icon: <ReviewGlyph /> },
   under_monitoring: { tile: "bg-danger-soft text-danger", chip: "bg-danger-soft text-danger", icon: <BedGlyph /> },
   pending_payment: { tile: "bg-surface-3 text-muted-strong", chip: "bg-surface-3 text-muted-strong", icon: <WalletGlyph /> },
   encounter_complete: { tile: "bg-success-soft text-success", chip: "bg-success-soft text-success", icon: <CheckGlyph /> },
-  referred: { tile: "bg-violet-50 text-violet-700", chip: "bg-violet-50 text-violet-700", icon: <HospitalGlyph /> },
+  referred: { tile: "bg-amaranth-soft text-amaranth", chip: "bg-amaranth-soft text-amaranth", icon: <HospitalGlyph /> },
 };
 const fallbackLook: StageLook = { tile: "bg-surface-2 text-ink", chip: "bg-surface-2 text-ink", icon: <ClockGlyph /> };
 
@@ -199,7 +199,7 @@ export function RegistrarDashboardPage({ token, actor }: { token: string; actor:
               tone="violet"
               loading={loading}
               footer={
-                <span className="inline-flex items-center gap-1.5 text-violet-700">
+                <span className="inline-flex items-center gap-1.5 text-amaranth">
                   <HospitalGlyph />
                   <span><b className="tabular-nums">{kpis.referred}</b> Referred to Hospital</span>
                 </span>
@@ -447,8 +447,8 @@ function VisitOverview({
     { label: "Registered Today", value: kpis.registered_today, icon: <PeopleGlyph />, tone: "text-blue" },
     { label: "Active in Clinic (Not yet left)", value: kpis.active_in_clinic, icon: <BadgeGlyph />, tone: "text-blue-strong" },
     { label: "Encounter Complete", value: kpis.encounter_complete, icon: <CheckGlyph />, tone: "text-success" },
-    { label: "Left (Encounter Complete)", value: kpis.left_encounter_complete, icon: <DoorGlyph />, tone: "text-violet-700", onClick: () => onLeft("after") },
-    { label: "Referred to Hospital", value: kpis.referred, icon: <HospitalGlyph />, tone: "text-violet-700", nested: true },
+    { label: "Left (Encounter Complete)", value: kpis.left_encounter_complete, icon: <DoorGlyph />, tone: "text-amaranth", onClick: () => onLeft("after") },
+    { label: "Referred to Hospital", value: kpis.referred, icon: <HospitalGlyph />, tone: "text-amaranth", nested: true },
     { label: "Left (Encounter Incomplete)", value: kpis.left_encounter_incomplete, icon: <DoorGlyph />, tone: "text-warning", onClick: () => onLeft("before") },
   ];
   return (
@@ -476,7 +476,7 @@ function VisitOverview({
               {row.onClick ? (
                 <button type="button" className="-mx-2 flex w-[calc(100%+1rem)] items-center justify-between gap-3 rounded-lg px-2 py-2 text-left hover:bg-surface-2" onClick={row.onClick}>{content}</button>
               ) : (
-                <div className={`flex items-center justify-between gap-3 py-2 ${row.nested ? "rounded-lg bg-violet-50/60 px-2 -mx-2" : ""}`}>{content}</div>
+                <div className={`flex items-center justify-between gap-3 py-2 ${row.nested ? "rounded-lg bg-amaranth-soft/60 px-2 -mx-2" : ""}`}>{content}</div>
               )}
             </li>
           );
@@ -524,7 +524,7 @@ function LeftPatientsDialog({
       >
         <div className="flex items-start justify-between gap-3 border-b border-line-soft px-5 py-4">
           <div>
-            <p className={`text-xs font-semibold uppercase tracking-wide ${kind === "after" ? "text-violet-700" : "text-warning"}`}>{periodWord}</p>
+            <p className={`text-xs font-semibold uppercase tracking-wide ${kind === "after" ? "text-amaranth" : "text-warning"}`}>{periodWord}</p>
             <h2 id="left-dialog-title" className="text-lg font-bold text-ink">
               Patient Left {kind === "after" ? "(Encounter Complete)" : "(Encounter Incomplete)"}
             </h2>
@@ -688,7 +688,7 @@ function initialsOf(name: string) {
 
 function Glyph({ children }: { children: ReactNode }) {
   return (
-    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {children}
     </svg>
   );
@@ -731,7 +731,7 @@ function WalletGlyph() {
 }
 function ChevronGlyph() {
   return (
-    <svg viewBox="0 0 20 20" className="h-4 w-4 shrink-0 text-line-strong" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 20 20" className="h-4 w-4 shrink-0 text-line-strong" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M8 5l5 5-5 5" />
     </svg>
   );
@@ -746,14 +746,14 @@ function InfoGlyph() {
 }
 function PlusGlyph() {
   return (
-    <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+    <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
       <path d="M10 4.5v11M4.5 10h11" />
     </svg>
   );
 }
 function SearchGlyph() {
   return (
-    <svg viewBox="0 0 20 20" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+    <svg viewBox="0 0 20 20" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
       <circle cx="9" cy="9" r="5.5" />
       <path d="M13.5 13.5L17 17" strokeLinecap="round" />
     </svg>
@@ -888,7 +888,7 @@ function DateRangeField({ from, to, onChange }: { from: string; to: string; onCh
           ) : (
             <span className="truncate">{shown}</span>
           )}
-          <svg viewBox="0 0 20 20" className="ml-auto h-4 w-4 shrink-0 text-muted" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+          <svg viewBox="0 0 20 20" className="ml-auto h-4 w-4 shrink-0 text-muted" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
             <path d="M6 8l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </button>
@@ -1027,7 +1027,7 @@ function VisitTypeBadge({ type, service, code }: { type?: VisitType; service?: s
 
 function OutcomeBadge({ outcome, hospital }: { outcome: RegistrarOutcome; hospital?: string | null }) {
   const look = outcome === "referred"
-    ? { tone: "bg-violet-50 text-violet-700", text: "Referred to Hospital", icon: <HospitalGlyph /> }
+    ? { tone: "bg-amaranth-soft text-amaranth", text: "Referred to Hospital", icon: <HospitalGlyph /> }
     : outcome === "left"
       ? { tone: "bg-surface-3 text-muted-strong", text: "Left", icon: <DoorGlyph /> }
       : { tone: "bg-panel text-blue", text: "In Clinic", icon: <BadgeGlyph /> };

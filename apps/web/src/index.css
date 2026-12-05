@@ -2,44 +2,64 @@
 
 :root {
   color-scheme: light;
-  /* Palette taken from the Yaren logo: navy wordmark, ocean-teal leaf, gold crescent. */
-  --ink: #0f2742;
-  --shell: #0c2240;
-  --blue: #0f7f91;
-  --blue-strong: #0b6574;
-  --canvas: #f4f7f8;
+  /* YAREN Brand Guideline 2026 — color system.
+     Primary: Pine Teal #0C3B36 · Dark Amaranth #651D32 · Soft Fawn #C8A96A · Golden Earth #8A6A32 · Parchment #F8F4F0
+     Secondary: Dark Slate Grey #195A5E · Muted Teal #87AA97 · Pale Oak #D4C3B1 · Carbon Black #232628 · Ink Black #061E1D · Grey #787F85
+     Natural: Warm Ivory #F5F2EC · Alabaster Grey #DCE5DF · Pale Blush #F2DDDD
+     Token names (blue, shell, ink…) are kept so components don't change; values follow the guideline. */
+  --ink: #232628; /* Carbon Black — typography & UI */
+  --ink-black: #061E1D; /* Ink Black — deep brand darks */
+  --shell: #0C3B36; /* Pine Teal — sidebar & core identity */
+  --blue: #195A5E; /* Dark Slate Grey — primary actions & links */
+  --blue-strong: #0C3B36; /* Pine Teal — hover / pressed */
+  --canvas: #F8F4F0; /* Parchment — main light background */
   --surface: #ffffff;
-  --surface-2: #f6f9fa;
-  --surface-3: #edf2f4;
-  --line: #e1e8ec;
-  --line-strong: #d0dbe1;
-  --line-soft: #edf2f4;
-  --muted: #6b7f8f;
-  --muted-strong: #4c6274;
-  --muted-soft: #8a9bab;
-  --panel: #e3f3f5;
-  --panel-strong: #c7e6ea;
-  --danger: #b42318;
-  --danger-soft: #fdecec;
-  --danger-line: #f3c7c3;
-  --warning: #9a6b12;
-  --warning-soft: #fbf3df;
-  --warning-line: #eedcae;
-  --success: #1f8f5a;
-  --success-soft: #e4f6ec;
-  --gold: #d4a84b;
-  --gold-soft: #fbf3df;
+  --surface-2: #F5F2EC; /* Warm Ivory */
+  --surface-3: #EEE8E0;
+  --line: #E8E1D8;
+  --line-strong: #D8CDBF;
+  --line-soft: #F1ECE5;
+  --muted: #61686D;
+  --muted-strong: #464C50;
+  --muted-soft: #787F85; /* Grey */
+  --panel: #EDF3EF;
+  --panel-strong: #DCE5DF; /* Alabaster Grey */
+  --danger: #A73737; /* Error text */
+  --danger-strong: #762323;
+  --danger-soft: #FDE8E8;
+  --danger-line: #F2C6C6;
+  --warning: #925F14; /* Warning text */
+  --warning-soft: #FFF4E2;
+  --warning-line: #F0DBB4;
+  --success: #1F6B40; /* Success text */
+  --success-soft: #E9F6EE;
+  --info: #286C91; /* Information text */
+  --info-soft: #EAF4FB;
+  --amaranth: #651D32; /* Dark Amaranth — highlights (e.g. referrals) */
+  --amaranth-soft: #F6ECEE; /* tint of Soft Blush — kept apart from error pink */
+  --amaranth-line: #E9D4D4; /* Soft Blush */
+  --gold: #C8A96A; /* Soft Fawn */
+  --gold-strong: #8A6A32; /* Golden Earth */
+  --gold-soft: #F4ECDD;
   --header: rgb(255 255 255 / 0.95);
-  --menu-shadow: 0 12px 30px rgb(15 39 66 / 0.12);
+  --menu-shadow: 0 12px 30px rgb(6 30 29 / 0.12);
 }
 
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --shadow-card: 0 1px 2px rgb(15 39 66 / 0.04), 0 10px 30px -12px rgb(15 39 66 / 0.12);
-  --shadow-dialog: 0 24px 60px rgb(12 34 64 / 0.28);
+  --shadow-card: 0 1px 2px rgb(6 30 29 / 0.04), 0 10px 30px -12px rgb(6 30 29 / 0.12);
+  --shadow-dialog: 0 24px 60px rgb(6 30 29 / 0.28);
   --color-gold: var(--gold);
+  --color-gold-strong: var(--gold-strong);
   --color-gold-soft: var(--gold-soft);
   --color-ink: var(--ink);
+  --color-ink-black: var(--ink-black);
+  --color-danger-strong: var(--danger-strong);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-amaranth: var(--amaranth);
+  --color-amaranth-soft: var(--amaranth-soft);
+  --color-amaranth-line: var(--amaranth-line);
   --color-shell: var(--shell);
   --color-blue: var(--blue);
   --color-blue-strong: var(--blue-strong);
@@ -134,6 +154,46 @@ textarea:focus-visible {
 
 .shell-scroll::-webkit-scrollbar-thumb:hover {
   background: rgb(255 255 255 / 0.42);
+}
+
+/* ---------- YAREN graphic language (Graphic Elements 2026) ----------
+   Single-color SVGs in /public/brand are used as masks, so color always comes from the palette.
+   - Pattern: backgrounds only, 10–30% opacity, never on photos or with the cropped tree in the same area.
+   - Heartbeat line: one per layout, steady rhythm, same weight as text rules.
+   - Cropped tree: anchored to an edge and bleeding off, 40–70% visible, never behind text or the full logo. */
+.yaren-pattern {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-color: var(--gold);
+  opacity: 0.1;
+  -webkit-mask: url("/brand/pattern.svg") repeat 0 0 / 250px 160px;
+  mask: url("/brand/pattern.svg") repeat 0 0 / 250px 160px;
+}
+
+.yaren-heartbeat {
+  display: block;
+  height: 24px;
+  background-color: var(--gold-strong);
+  opacity: 0.55;
+  -webkit-mask: url("/brand/heartbeat-line.svg") repeat-x left center / auto 24px;
+  mask: url("/brand/heartbeat-line.svg") repeat-x left center / auto 24px;
+}
+
+.yaren-tree-crop {
+  position: absolute;
+  pointer-events: none;
+  aspect-ratio: 1500 / 1720;
+  background-color: var(--gold-strong);
+  -webkit-mask: url("/yaren-mark.svg") no-repeat center / contain;
+  mask: url("/yaren-mark.svg") no-repeat center / contain;
+}
+
+/* Brand icon rules: outline only, round caps and joins (Lucide style). */
+svg[fill="none"][stroke="currentColor"] {
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 h1, h2, h3 {
@@ -298,9 +358,9 @@ h1, h2, h3 {
 }
 
 @keyframes care-pulse {
-  0% { box-shadow: 0 0 0 0 rgb(15 127 145 / 0.35); }
-  70% { box-shadow: 0 0 0 12px rgb(15 127 145 / 0); }
-  100% { box-shadow: 0 0 0 0 rgb(15 127 145 / 0); }
+  0% { box-shadow: 0 0 0 0 rgb(25 90 94 / 0.35); }
+  70% { box-shadow: 0 0 0 12px rgb(25 90 94 / 0); }
+  100% { box-shadow: 0 0 0 0 rgb(25 90 94 / 0); }
 }
 
 .care-pulse {
@@ -308,9 +368,9 @@ h1, h2, h3 {
 }
 
 @keyframes care-pulse-danger {
-  0% { box-shadow: 0 0 0 0 rgb(185 28 28 / 0.35); }
-  70% { box-shadow: 0 0 0 10px rgb(185 28 28 / 0); }
-  100% { box-shadow: 0 0 0 0 rgb(185 28 28 / 0); }
+  0% { box-shadow: 0 0 0 0 rgb(167 55 55 / 0.35); }
+  70% { box-shadow: 0 0 0 10px rgb(167 55 55 / 0); }
+  100% { box-shadow: 0 0 0 0 rgb(167 55 55 / 0); }
 }
 
 .care-pulse-danger {
@@ -322,7 +382,7 @@ h1, h2, h3 {
   height: 6px;
   overflow: hidden;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--color-surface-3, #e8eef2) 100%, transparent);
+  background: color-mix(in srgb, var(--color-surface-3) 100%, transparent);
 }
 
 .attention-meter-seg {
@@ -332,9 +392,9 @@ h1, h2, h3 {
   transition: width 280ms ease;
 }
 
-.attention-meter-critical { background: var(--color-danger, #b91c1c); }
-.attention-meter-action { background: var(--color-warning, #c47a12); }
-.attention-meter-open { background: var(--color-blue, #0f7f91); }
+.attention-meter-critical { background: var(--color-danger); }
+.attention-meter-action { background: var(--color-warning); }
+.attention-meter-open { background: var(--color-blue); }
 
 .attention-row {
   position: relative;
@@ -342,18 +402,18 @@ h1, h2, h3 {
 }
 
 .attention-row-critical {
-  border-left-color: var(--color-danger, #b91c1c);
-  background: color-mix(in srgb, var(--color-danger-soft, #fde8e8) 70%, transparent);
+  border-left-color: var(--color-danger);
+  background: color-mix(in srgb, var(--color-danger-soft) 70%, transparent);
 }
 
 .attention-row-action {
-  border-left-color: var(--color-warning, #c47a12);
-  background: color-mix(in srgb, var(--color-warning-soft, #fff4e5) 65%, transparent);
+  border-left-color: var(--color-warning);
+  background: color-mix(in srgb, var(--color-warning-soft) 65%, transparent);
 }
 
 .attention-row-open {
-  border-left-color: var(--color-blue, #0f7f91);
-  background: color-mix(in srgb, var(--color-panel, #e8f4f6) 55%, transparent);
+  border-left-color: var(--color-blue);
+  background: color-mix(in srgb, var(--color-panel) 55%, transparent);
 }
 
 .attention-signal-dot {
@@ -361,7 +421,7 @@ h1, h2, h3 {
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 999px;
-  background: var(--color-danger, #b91c1c);
+  background: var(--color-danger);
   flex-shrink: 0;
 }
 
@@ -375,24 +435,24 @@ h1, h2, h3 {
   width: 3.25rem;
   height: 3.25rem;
   transform: translateY(-50%);
-  border: 1px solid var(--color-line-strong, #c9d5dc);
+  border: 1px solid var(--color-line-strong);
   border-radius: 1rem;
-  background: var(--color-surface, #fff);
-  color: var(--color-ink, #123);
-  box-shadow: 0 10px 28px rgb(15 40 60 / 0.14);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  box-shadow: 0 10px 28px rgb(6 30 29 / 0.14);
   transition: border-color 160ms ease, color 160ms ease, background 160ms ease, transform 160ms ease;
 }
 
 .attention-launcher:hover {
-  border-color: var(--color-blue, #0f7f91);
-  color: var(--color-blue, #0f7f91);
-  background: var(--color-panel, #e8f4f6);
+  border-color: var(--color-blue);
+  color: var(--color-blue);
+  background: var(--color-panel);
 }
 
 .attention-launcher-active {
-  border-color: color-mix(in srgb, var(--color-danger, #b91c1c) 45%, white);
-  color: var(--color-danger, #b91c1c);
-  background: var(--color-danger-soft, #fde8e8);
+  border-color: color-mix(in srgb, var(--color-danger) 45%, white);
+  color: var(--color-danger);
+  background: var(--color-danger-soft);
 }
 
 .attention-launcher-badge {
@@ -403,7 +463,7 @@ h1, h2, h3 {
   height: 1.35rem;
   padding: 0 0.35rem;
   border-radius: 999px;
-  background: var(--color-danger, #b91c1c);
+  background: var(--color-danger);
   color: #fff;
   font-size: 0.65rem;
   font-weight: 800;

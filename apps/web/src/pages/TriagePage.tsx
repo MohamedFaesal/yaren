@@ -616,7 +616,7 @@ export function TriagePage({ token, actor }: { token: string; actor: User }) {
           </div>
           <label className="relative mb-3 block">
             <span className="sr-only">Search queue</span>
-            <svg viewBox="0 0 20 20" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+            <svg viewBox="0 0 20 20" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
               <circle cx="9" cy="9" r="5.5" />
               <path d="M13.5 13.5L17 17" strokeLinecap="round" />
             </svg>
@@ -1256,21 +1256,21 @@ function printFormalTriage({
         <title>Triage note ${escapeHtml(visit.patient_name)}</title>
         <style>
           @page { size: A4; margin: 14mm; }
-          body { margin: 0; color: #12263a; font: 13px/1.45 Inter, ui-sans-serif, system-ui, sans-serif; }
-          header { border-bottom: 2px solid #0f7f91; padding-bottom: 12px; }
+          body { margin: 0; color: #232628; font: 13px/1.45 Inter, ui-sans-serif, system-ui, sans-serif; }
+          header { border-bottom: 2px solid #195A5E; padding-bottom: 12px; }
           h1 { margin: 4px 0 0; font-size: 22px; }
-          h2 { margin: 22px 0 8px; color: #0f7f91; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; }
-          .eyebrow { margin: 0; color: #0f7f91; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
+          h2 { margin: 22px 0 8px; color: #195A5E; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; }
+          .eyebrow { margin: 0; color: #195A5E; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
           table { width: 100%; border-collapse: collapse; }
-          th, td { border: 1px solid #d0dbe1; padding: 8px 10px; text-align: left; vertical-align: top; }
-          th { background: #f4f7f8; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; }
+          th, td { border: 1px solid #D8CDBF; padding: 8px 10px; text-align: left; vertical-align: top; }
+          th { background: #F5F2EC; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; }
           .facts { margin-top: 16px; }
           .facts td { width: 50%; }
-          .label { display: block; color: #6b7f8f; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
-          .prose { border: 1px solid #d0dbe1; min-height: 3.2em; padding: 10px 12px; white-space: pre-wrap; }
+          .label { display: block; color: #61686D; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+          .prose { border: 1px solid #D8CDBF; min-height: 3.2em; padding: 10px 12px; white-space: pre-wrap; }
           .signs { margin-top: 28px; }
           .signs td { width: 50%; border: 0; padding: 0 24px 0 0; }
-          .line { margin-top: 42px; border-top: 1px solid #12263a; padding-top: 6px; font-size: 12px; }
+          .line { margin-top: 42px; border-top: 1px solid #232628; padding-top: 6px; font-size: 12px; }
         </style>
       </head>
       <body>
@@ -1630,7 +1630,7 @@ function VitalSummaryRow({ label: title, icon, value, alert }: { label: string; 
 
 function Icon({ children }: { children: ReactNode }) {
   return (
-    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {children}
     </svg>
   );

@@ -95,7 +95,7 @@ function ToastCard({ item, onDismiss }: { item: ToastItem; onDismiss: () => void
   return (
     <div
       role={success ? "status" : "alert"}
-      className={`pointer-events-auto overflow-hidden rounded-2xl border bg-header shadow-[0_18px_50px_-24px_rgba(11,28,46,0.45)] backdrop-blur ${
+      className={`pointer-events-auto overflow-hidden rounded-2xl border bg-header shadow-[0_18px_50px_-24px_rgba(6,30,29,0.45)] backdrop-blur ${
         success ? "border-success-soft" : "border-danger-line"
       } ${leaving ? "toast-leave" : "toast-enter"}`}
       onMouseEnter={() => {
@@ -133,7 +133,7 @@ function ToastCard({ item, onDismiss }: { item: ToastItem; onDismiss: () => void
 
 function CheckIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M20 6 9 17l-5-5" />
     </svg>
   );

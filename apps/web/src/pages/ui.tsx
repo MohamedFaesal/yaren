@@ -7,7 +7,7 @@ export const fieldInvalid = "border-danger focus:border-danger focus:ring-danger
 export const label = "block text-[13px] font-medium text-muted-strong";
 export const primary = "inline-flex items-center justify-center gap-1.5 rounded-lg bg-blue px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-strong hover:shadow-md active:scale-[0.97] disabled:opacity-60 disabled:shadow-none disabled:active:scale-100";
 export const secondary = "inline-flex items-center justify-center rounded-lg border border-line-strong bg-surface px-4 py-2.5 text-sm font-semibold text-ink transition hover:bg-surface-2 active:scale-[0.97] disabled:active:scale-100";
-export const danger = "inline-flex items-center justify-center rounded-lg bg-danger px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#8f1c14] active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100";
+export const danger = "inline-flex items-center justify-center rounded-lg bg-danger px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-danger-strong active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100";
 
 const actionTone = {
   view: "border border-line-strong bg-surface text-ink hover:bg-surface-2",
@@ -48,7 +48,7 @@ export function RemoveButton({ label = "Remove", disabled, onClick }: { label?: 
 
 function EyeIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z" />
       <circle cx="12" cy="12" r="2.5" />
     </svg>
@@ -83,7 +83,7 @@ export function SecretValue({ value, mono = false }: { value: string | null | un
 
 function EyeOffIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M3 3l18 18" />
       <path d="M10.6 10.6a2.5 2.5 0 0 0 3.5 3.5" />
       <path d="M9.9 5.2A10.8 10.8 0 0 1 12 5c6.5 0 10 7 10 7a18 18 0 0 1-4.1 4.8" />
@@ -94,7 +94,7 @@ function EyeOffIcon() {
 
 function PencilIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M12 20h9" />
       <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4 11.5-11.5Z" />
     </svg>
@@ -103,7 +103,7 @@ function PencilIcon() {
 
 function TrashIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M4 7h16" />
       <path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
       <path d="M7 7l1 13h8l1-13" />
@@ -287,7 +287,7 @@ export function RoleLabel({ role }: { role: string }) {
 
 export function RoleIcon({ role, boxed = true }: { role: string; boxed?: boolean }) {
   const mark = (
-    <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {role === "Doctor" ? (
         <>
           <path d="M6 3v7a4 4 0 0 0 8 0V3" />
@@ -357,7 +357,7 @@ export function Page({
 }) {
   return (
     <section className="min-w-0">
-      <header className="ui-page-head border-b border-line-strong/70 pb-4 sm:pb-5">
+      <header className="ui-page-head pb-1">
         <nav className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-muted">
           {crumbs.map((crumb, index) => (
             <span key={`${crumb.label}-${index}`} className="flex items-center gap-1.5">
@@ -373,8 +373,9 @@ export function Page({
           </div>
           {action ? <div className="flex flex-wrap items-center gap-2">{action}</div> : null}
         </div>
+        <span className="yaren-heartbeat mt-3 sm:mt-4" aria-hidden="true" />
       </header>
-      <div className="ui-page-body mt-4 sm:mt-5">{children}</div>
+      <div className="ui-page-body mt-3 sm:mt-4">{children}</div>
     </section>
   );
 }
@@ -440,7 +441,7 @@ export function CollapsibleSection({
             className={`h-5 w-5 transition-transform ${open ? "rotate-180" : ""}`}
             fill="none"
             stroke="currentColor"
-            strokeWidth="2.2"
+            strokeWidth="1.7"
             aria-hidden="true"
           >
             <path d="M5 7.5l5 5 5-5" strokeLinecap="round" strokeLinejoin="round" />
@@ -552,7 +553,7 @@ export function ConfirmDialog({
       >
         <span className={`grid h-11 w-11 place-items-center rounded-full ${tone === "primary" ? "bg-panel text-blue" : "bg-danger-soft text-danger"}`} aria-hidden="true">
           {tone === "primary" ? (
-            <svg viewBox="0 0 20 20" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <svg viewBox="0 0 20 20" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
               <circle cx="10" cy="10" r="7" />
               <path d="M7 10.2l2 2 4-4.4" />
             </svg>
@@ -629,7 +630,7 @@ export function Filters({ children }: { children: ReactNode }) {
         onClick={() => setOpen((current) => !current)}
       >
         <span className="inline-flex items-center gap-2 text-sm font-semibold text-ink">
-          <svg viewBox="0 0 24 24" className="h-4 w-4 text-blue" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <svg viewBox="0 0 24 24" className="h-4 w-4 text-blue" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M3 5h18" /><path d="M6 12h12" /><path d="M10 19h4" />
           </svg>
           Filters
@@ -641,7 +642,7 @@ export function Filters({ children }: { children: ReactNode }) {
             className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`}
             fill="none"
             stroke="currentColor"
-            strokeWidth="1.8"
+            strokeWidth="1.7"
             aria-hidden="true"
           >
             <path d="M5 7.5l5 5 5-5" strokeLinecap="round" strokeLinejoin="round" />
@@ -802,7 +803,7 @@ const statTones: Record<StatTone, string> = {
   blue: "bg-panel text-blue",
   navy: "bg-panel-strong/60 text-blue-strong",
   green: "bg-success-soft text-success",
-  violet: "bg-violet-50 text-violet-700",
+  violet: "bg-amaranth-soft text-amaranth",
   amber: "bg-warning-soft text-warning",
   rose: "bg-danger-soft text-danger",
 };
@@ -889,7 +890,7 @@ export function StatIcon({ name }: { name: StatIconName }) {
     results: <><path d="M7 3.5h7l4 4v13H7z" /><path d="M14 3.5v4h4" /><path d="M9.5 14l2 2 3.5-4" /></>,
   };
   return (
-    <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {paths[name]}
     </svg>
   );

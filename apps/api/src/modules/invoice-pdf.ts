@@ -37,12 +37,12 @@ export type PdfInvoice = {
 
 const logoPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../assets/yaren-logo.png");
 
-const green = "#1d5c3c";
-const greenSoft = "#e3efe5";
-const greenLine = "#c9dfcd";
-const ink = "#1d2b26";
-const muted = "#5d6b65";
-const line = "#e2e8e4";
+const green = "#0C3B36";
+const greenSoft = "#EDF3EF";
+const greenLine = "#DCE5DF";
+const ink = "#232628";
+const muted = "#61686D";
+const line = "#E8E1D8";
 
 const page = { width: 595.28, height: 841.89, margin: 36 };
 const contentWidth = page.width - page.margin * 2;
@@ -50,12 +50,12 @@ const footerTop = page.height - 64;
 
 const statusText: Record<string, string> = { draft: "Draft", unpaid: "Unpaid", partially_paid: "Partially Paid", paid: "Paid", settled: "Settled", void: "Void" };
 const statusTone: Record<string, [string, string]> = {
-  draft: ["#eef1ef", muted],
-  unpaid: ["#fbe3e3", "#b42318"],
-  partially_paid: ["#fdf0d5", "#9a5b00"],
+  draft: ["#F5F2EC", muted],
+  unpaid: ["#FDE8E8", "#A73737"],
+  partially_paid: ["#FFF4E2", "#925F14"],
   paid: [green, "#ffffff"],
-  settled: ["#efe9fb", "#5b3cc4"],
-  void: ["#eef1ef", muted],
+  settled: ["#F6ECEE", "#651D32"],
+  void: ["#F5F2EC", muted],
 };
 const methodLabels: Record<string, string> = { cash: "Cash", credit_card: "Credit Card", debit_card: "Debit Card", bank_transfer: "Bank Transfer", online: "Online Payment", other: "Other" };
 const symbols: Record<string, string> = { EUR: "€", USD: "$", EGP: "E£", GBP: "£" };
@@ -296,12 +296,12 @@ export async function renderInvoicePdf(invoice: PdfInvoice): Promise<Buffer> {
   const boxHeight = 120;
   doc.roundedRect(page.margin, y, contentWidth, boxHeight, 8).lineWidth(0.9).stroke(green);
   const half = contentWidth / 2;
-  doc.moveTo(page.margin + half, y + 20).lineTo(page.margin + half, y + boxHeight - 20).lineWidth(0.6).stroke("#9aa7a1");
+  doc.moveTo(page.margin + half, y + 20).lineTo(page.margin + half, y + boxHeight - 20).lineWidth(0.6).stroke("#D4C3B1");
   doc.font("Helvetica-Bold").fontSize(11.5).fillColor(green);
   doc.text("Authorized Signature", page.margin, y + 18, { width: half, align: "center" });
   doc.text("Official Stamp", page.margin + half, y + 18, { width: half, align: "center" });
   doc.moveTo(page.margin + 40, y + boxHeight - 28).lineTo(page.margin + half - 40, y + boxHeight - 28).lineWidth(0.8).stroke(ink);
-  doc.roundedRect(page.margin + half + 45, y + 40, half - 90, 64, 6).dash(3, { space: 3 }).lineWidth(0.8).fillAndStroke("#f3f8f4", "#7fa58c");
+  doc.roundedRect(page.margin + half + 45, y + 40, half - 90, 64, 6).dash(3, { space: 3 }).lineWidth(0.8).fillAndStroke("#F5F2EC", "#87AA97");
   doc.undash();
 
   // Footer on every page

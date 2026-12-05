@@ -101,7 +101,7 @@ export function ReferralFields({
           </p>
         ) : null}
         {selected ? (
-          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-violet-200 bg-violet-50 px-3 py-2 text-xs text-violet-900">
+          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-amaranth-line bg-amaranth-soft px-3 py-2 text-xs text-amaranth">
             <span className="font-semibold">{selected.name}</span>
             <span>{[selected.city, selected.area].filter(Boolean).join(", ")}</span>
             <a className="font-mono hover:underline" href={`tel:${selected.phone}`}>{selected.phone}</a>

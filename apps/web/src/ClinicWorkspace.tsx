@@ -149,7 +149,7 @@ export function ClinicSwitcher() {
           <span className="block truncate text-sm font-semibold leading-tight text-ink">{label}</span>
           <span className="hidden truncate text-[11px] text-muted sm:block">{detail}</span>
         </span>
-        <svg viewBox="0 0 20 20" className={`h-4 w-4 shrink-0 text-muted transition-transform ${open ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+        <svg viewBox="0 0 20 20" className={`h-4 w-4 shrink-0 text-muted transition-transform ${open ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
           <path d="M5 7.5l5 5 5-5" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </button>
@@ -211,7 +211,7 @@ function resolveClinicId(candidate: string, clinics: Clinic[], allClinicsAllowed
 
 function ClinicGlyph() {
   return (
-    <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
       <path d="M4 20V7.5A1.5 1.5 0 0 1 5.5 6H11v14H4Z" strokeLinejoin="round" />
       <path d="M11 20V4.5A1.5 1.5 0 0 1 12.5 3H18.5A1.5 1.5 0 0 1 20 4.5V20" strokeLinejoin="round" />
       <path d="M14.5 8h3M14.5 11.5h3M7 10.5h2M7 14h2" strokeLinecap="round" />

@@ -33,7 +33,7 @@ const statusLook: Record<InvoicePaymentStatus, { text: string; tone: string }> =
   unpaid: { text: "Unpaid", tone: "bg-danger-soft text-danger" },
   partially_paid: { text: "Partially Paid", tone: "bg-warning-soft text-warning" },
   paid: { text: "Paid", tone: "bg-success-soft text-success" },
-  settled: { text: "Settled", tone: "bg-violet-50 text-violet-700" },
+  settled: { text: "Settled", tone: "bg-amaranth-soft text-amaranth" },
   void: { text: "Void", tone: "bg-surface-3 text-muted" },
 };
 
@@ -365,8 +365,8 @@ function InvoiceHeader({ invoice }: { invoice: Invoice }) {
           icon={<AlertGlyph />}
           title={settled ? "Written Off" : "Outstanding Balance"}
           value={money(invoice.currency, settled ? invoice.written_off : invoice.outstanding)}
-          tone={settled ? "text-violet-700" : invoice.outstanding > 0 ? "text-danger" : "text-success"}
-          iconTone={settled ? "text-violet-700" : invoice.outstanding > 0 ? "text-danger" : "text-success"}
+          tone={settled ? "text-amaranth" : invoice.outstanding > 0 ? "text-danger" : "text-success"}
+          iconTone={settled ? "text-amaranth" : invoice.outstanding > 0 ? "text-danger" : "text-success"}
         />
       </div>
     </div>
@@ -867,7 +867,7 @@ function InvoiceSummary({
     ...(invoice.visits.length > 1 ? invoice.visits.map((visit, index) => [`Visit ${index + 1} Total`, <span className="tabular-nums" title={visit.visit_number}>{money(invoice.currency, visit.subtotal)}</span>] as [string, ReactNode]) : []),
     ["Invoice Total", <b className="tabular-nums">{money(invoice.currency, invoice.total)}</b>],
     ["Total Paid", <span className="tabular-nums text-success">{money(invoice.currency, invoice.paid)}</span>],
-    [settled ? "Written Off" : "Outstanding Balance", <span className={`tabular-nums ${settled ? "text-violet-700" : invoice.outstanding > 0 ? "text-danger" : "text-success"}`}>{money(invoice.currency, settled ? invoice.written_off : invoice.outstanding)}</span>],
+    [settled ? "Written Off" : "Outstanding Balance", <span className={`tabular-nums ${settled ? "text-amaranth" : invoice.outstanding > 0 ? "text-danger" : "text-success"}`}>{money(invoice.currency, settled ? invoice.written_off : invoice.outstanding)}</span>],
     ["Payment Status", <span className={`inline-flex rounded-md px-2 py-0.5 text-xs font-bold ${look.tone}`}>{look.text}</span>],
   ];
   const recorded = invoice.payments.filter((payment) => payment.status === "recorded");
@@ -1118,7 +1118,7 @@ function BalanceCard({ invoice }: { invoice: Invoice }) {
   const fullyPaid = !settled && invoice.outstanding <= 0 && invoice.total > 0;
   const share = invoice.total > 0 ? Math.min(100, Math.round((invoice.paid / invoice.total) * 100)) : 0;
   const look = settled
-    ? { bar: "bg-violet-500", chip: "bg-violet-50 text-violet-700", text: "Settled", value: "text-violet-700" }
+    ? { bar: "bg-amaranth", chip: "bg-amaranth-soft text-amaranth", text: "Settled", value: "text-amaranth" }
     : fullyPaid
       ? { bar: "bg-success", chip: "bg-success-soft text-success", text: "Fully paid", value: "text-success" }
       : invoice.paid > 0
@@ -1129,7 +1129,7 @@ function BalanceCard({ invoice }: { invoice: Invoice }) {
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm">
         <span className="text-muted-strong">
           Paid <b className="tabular-nums text-ink">{money(invoice.currency, invoice.paid)}</b> of <b className="tabular-nums text-ink">{money(invoice.currency, invoice.total)}</b>
-          {settled && invoice.written_off > 0 ? <> · <b className="tabular-nums text-violet-700">{money(invoice.currency, invoice.written_off)}</b> written off</> : null}
+          {settled && invoice.written_off > 0 ? <> · <b className="tabular-nums text-amaranth">{money(invoice.currency, invoice.written_off)}</b> written off</> : null}
           {!settled && !fullyPaid && invoice.outstanding > 0 ? <> · <b className={`tabular-nums ${look.value}`}>{money(invoice.currency, invoice.outstanding)}</b> to pay</> : null}
         </span>
         <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold ${look.chip}`}>
@@ -1431,28 +1431,28 @@ function escapeHtml(value: string) {
 const printStyles = `
   @page { size: A4; margin: 14mm; }
   * { box-sizing: border-box; }
-  body { margin: 0; color: #1d2b26; font: 12.5px/1.45 "Segoe UI", Inter, system-ui, sans-serif; background: #eef1f0; }
+  body { margin: 0; color: #232628; font: 12.5px/1.45 "Segoe UI", Inter, system-ui, sans-serif; background: #F8F4F0; }
   .page { width: 210mm; min-height: 297mm; margin: 12px auto; background: #fff; padding: 14mm; box-shadow: 0 2px 12px rgba(0,0,0,.08); }
   @media print { body { background: #fff; } .page { margin: 0; box-shadow: none; width: auto; min-height: auto; padding: 0; } }
   .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; }
   .logo { height: 56px; }
-  h1 { margin: 0; font-size: 28px; color: #163d2e; text-align: right; }
+  h1 { margin: 0; font-size: 28px; color: #0C3B36; text-align: right; }
   .meta { text-align: right; margin-top: 4px; } .meta div { font-size: 12px; }
-  .badge { display: inline-block; border-radius: 6px; padding: 1px 8px; font-weight: 700; font-size: 12px; background: #f1f4f2; }
+  .badge { display: inline-block; border-radius: 6px; padding: 1px 8px; font-weight: 700; font-size: 12px; background: #F5F2EC; }
   .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin: 18px 0 10px; }
-  .cols h3 { margin: 0 0 4px; font-size: 14px; color: #163d2e; border-left: 4px solid #d08a45; padding-left: 8px; }
+  .cols h3 { margin: 0 0 4px; font-size: 14px; color: #0C3B36; border-left: 4px solid #C8A96A; padding-left: 8px; }
   .cols table td { padding: 1px 12px 1px 0; } .cols table td:first-child { font-weight: 700; white-space: nowrap; }
   table.items { width: 100%; border-collapse: collapse; margin-top: 8px; }
-  table.items th { background: #163d2e; color: #fff; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; padding: 7px 8px; text-align: left; }
-  table.items td { border-bottom: 1px solid #dde3e0; padding: 6px 8px; vertical-align: top; }
+  table.items th { background: #0C3B36; color: #fff; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; padding: 7px 8px; text-align: left; }
+  table.items td { border-bottom: 1px solid #E8E1D8; padding: 6px 8px; vertical-align: top; }
   table.items .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-  table.items tr.group td { background: #f1f4f2; font-weight: 700; color: #2c4a3d; font-size: 11px; text-transform: uppercase; }
+  table.items tr.group td { background: #F5F2EC; font-weight: 700; color: #195A5E; font-size: 11px; text-transform: uppercase; }
   .totals { margin: 12px 0 0 auto; width: 300px; border-collapse: collapse; }
   .totals td { padding: 5px 8px; } .totals td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
-  .totals tr.grand td { border-top: 2px solid #163d2e; font-weight: 800; font-size: 15px; }
-  .totals tr.due td { color: #b42318; font-weight: 800; }
-  .note { margin-top: 18px; font-size: 11px; color: #4b5d56; }
-  .footer { display: flex; justify-content: space-between; gap: 14px; margin-top: 26px; padding-top: 10px; border-top: 2px solid #d08a45; font-size: 11.5px; }
+  .totals tr.grand td { border-top: 2px solid #0C3B36; font-weight: 800; font-size: 15px; }
+  .totals tr.due td { color: #A73737; font-weight: 800; }
+  .note { margin-top: 18px; font-size: 11px; color: #464C50; }
+  .footer { display: flex; justify-content: space-between; gap: 14px; margin-top: 26px; padding-top: 10px; border-top: 2px solid #C8A96A; font-size: 11.5px; }
 `;
 
 function footerHtml(record: VisitRecord) {
@@ -1479,7 +1479,7 @@ function printReceipt(invoice: Invoice, payment: InvoicePayment, record: VisitRe
   const origin = window.location.origin;
   const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Receipt ${escapeHtml(payment.payment_number)}</title><style>${printStyles}</style></head><body><div class="page">
     <div class="top">
-      <img class="logo" src="${origin}/yaren-logo-gold.png" alt="YAREN Healthcare">
+      <img class="logo" src="${origin}/yaren-logo.svg" alt="YAREN Healthcare">
       <div><h1>Payment Receipt</h1><div class="meta"><div><b>${escapeHtml(payment.payment_number)}</b></div><div>${formatWhen(payment.received_at)}</div>${payment.status === "voided" ? `<div><span class="badge">VOIDED</span></div>` : ""}</div></div>
     </div>
     <div class="cols">
@@ -1561,7 +1561,7 @@ function Tag({ tone, title, children }: { tone: string; title?: string; children
 }
 
 function Glyph({ children }: { children: ReactNode }) {
-  return <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>;
+  return <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>;
 }
 const DocGlyph = () => <Glyph><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /><path d="M9 13h6M9 17h6" /></Glyph>;
 const CoinsGlyph = () => <Glyph><ellipse cx="9" cy="6.5" rx="5.5" ry="2.5" /><path d="M3.5 6.5v4c0 1.4 2.5 2.5 5.5 2.5s5.5-1.1 5.5-2.5v-4" /><path d="M9.5 15.5c.5 1.2 2.8 2 5.5 2 3 0 5.5-1.1 5.5-2.5v-4c0-1.3-2.1-2.3-4.9-2.5" /></Glyph>;

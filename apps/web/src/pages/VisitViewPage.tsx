@@ -396,23 +396,23 @@ type WorkflowStep = {
 
 function ReferralCard({ visit }: { visit: PatientVisit }) {
   return (
-    <section className="mb-6 rounded-2xl border border-violet-200 bg-violet-50 px-4 py-4" aria-label="Referral">
+    <section className="mb-6 rounded-2xl border border-amaranth-line bg-amaranth-soft px-4 py-4" aria-label="Referral">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-violet-700" aria-hidden="true">
-            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-amaranth" aria-hidden="true">
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M4 20V7l8-3 8 3v13" /><path d="M12 8.5v5M9.5 11h5" /><path d="M9 20v-3.5h6V20" />
             </svg>
           </span>
           <div className="min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-wide text-violet-700">Referred to hospital</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-amaranth">Referred to hospital</p>
             <p className="mt-0.5 text-lg font-bold text-ink">{visit.referred_hospital_name ?? "Hospital not recorded"}</p>
             {visit.referred_hospital_phone ? (
-              <a className="mt-0.5 inline-block font-mono text-sm text-violet-800 hover:underline" href={`tel:${visit.referred_hospital_phone}`}>{visit.referred_hospital_phone}</a>
+              <a className="mt-0.5 inline-block font-mono text-sm text-amaranth hover:underline" href={`tel:${visit.referred_hospital_phone}`}>{visit.referred_hospital_phone}</a>
             ) : null}
           </div>
         </div>
-        {visit.referred_at ? <p className="text-xs font-medium text-violet-800">{formatWhen(visit.referred_at)}</p> : null}
+        {visit.referred_at ? <p className="text-xs font-medium text-amaranth">{formatWhen(visit.referred_at)}</p> : null}
       </div>
       {visit.referral_note?.trim() ? (
         <div className="mt-3 rounded-xl bg-white/70 px-3 py-2.5">
@@ -498,7 +498,7 @@ function VisitWorkflow({ visit, investigations }: { visit: PatientVisit; investi
                 {last ? null : <span className={`my-1.5 w-0.5 flex-1 rounded-full ${state === "done" ? "bg-success" : state === "current" && nextState !== "next" ? "bg-blue" : "bg-line"}`} />}
               </div>
               <div
-                className={`min-w-0 flex-1 rounded-2xl px-4 py-3.5 ${last ? "" : "mb-3"} ${state === "current" ? "bg-panel shadow-[0_8px_24px_rgba(15,127,145,0.1)]" : state === "done" ? "bg-success-soft" : "bg-surface-2"}`}
+                className={`min-w-0 flex-1 rounded-2xl px-4 py-3.5 ${last ? "" : "mb-3"} ${state === "current" ? "bg-panel shadow-[0_8px_24px_rgba(25,90,94,0.1)]" : state === "done" ? "bg-success-soft" : "bg-surface-2"}`}
                 aria-current={state === "current" ? "step" : undefined}
               >
                 <div className="flex flex-wrap items-center gap-2">
@@ -802,7 +802,7 @@ function careSteps(visit: PatientVisit, investigations: VisitInvestigation[], no
 
 function CheckIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <path d="M5 12.5 9.2 17 19 7" />
     </svg>
   );
@@ -810,7 +810,7 @@ function CheckIcon() {
 
 function QueueIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <circle cx="12" cy="12" r="8" />
       <path d="M12 8v4.5l3 2" />
     </svg>
@@ -819,7 +819,7 @@ function QueueIcon() {
 
 function DoctorIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <path d="M8 20v-2a4 4 0 0 1 4-4h0a4 4 0 0 1 4 4v2" />
       <circle cx="12" cy="8" r="3" />
       <path d="M19 8v4" />

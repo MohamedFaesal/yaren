@@ -681,7 +681,7 @@ export function EncounterPage({ token, actor }: { token: string; actor: User }) 
                       label: "Stable",
                       hint: "Condition is controlled; routine nursing care",
                       idle: "border-success/30 text-success hover:border-success hover:bg-success-soft/40",
-                      active: "border-success bg-success text-white shadow-[0_8px_20px_-12px_rgba(16,185,129,0.8)]",
+                      active: "border-success bg-success text-white shadow-[0_8px_20px_-12px_rgba(31,107,64,0.8)]",
                       iconIdle: "bg-success-soft text-success",
                       icon: <PriorityStableIcon />,
                     },
@@ -690,7 +690,7 @@ export function EncounterPage({ token, actor }: { token: string; actor: User }) 
                       label: "Urgent",
                       hint: "Needs prompt attention; monitor closely",
                       idle: "border-warning/40 text-warning hover:border-warning hover:bg-warning-soft/50",
-                      active: "border-warning bg-warning text-white shadow-[0_8px_20px_-12px_rgba(245,158,11,0.85)]",
+                      active: "border-warning bg-warning text-white shadow-[0_8px_20px_-12px_rgba(146,95,20,0.85)]",
                       iconIdle: "bg-warning-soft text-warning",
                       icon: <PriorityUrgentIcon />,
                     },
@@ -699,7 +699,7 @@ export function EncounterPage({ token, actor }: { token: string; actor: User }) 
                       label: "Emergency",
                       hint: "Immediate action required",
                       idle: "border-danger/30 text-danger hover:border-danger hover:bg-danger-soft/50",
-                      active: "border-danger bg-danger text-white shadow-[0_8px_20px_-12px_rgba(239,68,68,0.85)]",
+                      active: "border-danger bg-danger text-white shadow-[0_8px_20px_-12px_rgba(167,55,55,0.85)]",
                       iconIdle: "bg-danger-soft text-danger",
                       icon: <PriorityEmergencyIcon />,
                     },
@@ -1745,7 +1745,7 @@ function DiagnosisPicker({
                 {locked ? null : (
                   <div className="flex shrink-0 items-center gap-1">
                     <button type="button" className="grid h-8 w-8 place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-ink" aria-label="Edit diagnosis" onClick={() => startEdit(item)}>
-                      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 20h4l10-10-4-4L4 16v4z" /><path d="M13 7l4 4" /></svg>
+                      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 20h4l10-10-4-4L4 16v4z" /><path d="M13 7l4 4" /></svg>
                     </button>
                     <RemoveButton onClick={() => onChange(items.filter((row) => row.id !== item.id))} />
                   </div>
@@ -1865,15 +1865,15 @@ function InsuranceDiagnosis({
           <meta charset="utf-8" />
           <title>Diagnosis ${escapeHtml(visit.patient_name)}</title>
           <style>
-            body { margin: 24px; color: #12263a; font: 14px/1.45 Inter, ui-sans-serif, system-ui, sans-serif; }
+            body { margin: 24px; color: #232628; font: 14px/1.45 Inter, ui-sans-serif, system-ui, sans-serif; }
             h1 { margin: 4px 0 0; font-size: 22px; }
-            .eyebrow { margin: 0; color: #0f7f91; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
+            .eyebrow { margin: 0; color: #195A5E; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
             table { width: 100%; border-collapse: collapse; margin-top: 20px; }
-            th, td { border: 1px solid #d0dbe1; padding: 8px 10px; text-align: left; vertical-align: top; }
-            th { background: #f4f7f8; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; }
+            th, td { border: 1px solid #D8CDBF; padding: 8px 10px; text-align: left; vertical-align: top; }
+            th { background: #F5F2EC; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; }
             .facts { margin-top: 16px; }
             .facts td { width: 50%; }
-            .label { display: block; color: #6b7f8f; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+            .label { display: block; color: #61686D; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
             .code { font-family: ui-monospace, monospace; font-weight: 700; white-space: nowrap; }
           </style>
         </head>
@@ -3415,7 +3415,7 @@ function AssociatedServicesField({
       {chosen.length === 0 ? (
         <div className="mt-8 px-4 text-center">
           <span className="mx-auto grid size-14 place-items-center rounded-full bg-panel text-blue">
-            <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M7 3h8l4 4v14H7z" /><path d="M15 3v4h4" /><path d="M12 11v6M9 14h6" /></svg>
+            <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M7 3h8l4 4v14H7z" /><path d="M15 3v4h4" /><path d="M12 11v6M9 14h6" /></svg>
           </span>
           <p className="mt-3 text-sm text-muted">No associated services added</p>
         </div>
@@ -3473,7 +3473,7 @@ function StepSaveBar({
 function ChangedMark() {
   return (
     <span className="grid h-4 w-4 place-items-center rounded-full bg-warning text-white" title="Unsaved changes">
-      <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M12 8v5" /><path d="M12 16h.01" /></svg>
+      <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M12 8v5" /><path d="M12 16h.01" /></svg>
       <span className="sr-only">Unsaved changes</span>
     </span>
   );
@@ -3482,7 +3482,7 @@ function ChangedMark() {
 function SavedMark() {
   return (
     <span className="grid h-4 w-4 place-items-center rounded-full bg-success text-white" title="Saved">
-      <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden="true"><path d="M5 12.5 9.5 17 19 7" /></svg>
+      <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M5 12.5 9.5 17 19 7" /></svg>
       <span className="sr-only">Saved</span>
     </span>
   );
@@ -3641,7 +3641,7 @@ function escapeHtml(value: string) {
 
 function PriorityStableIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <circle cx="12" cy="12" r="8" />
       <path d="M8.5 12.5l2.2 2.2 4.8-5.2" />
     </svg>
@@ -3650,7 +3650,7 @@ function PriorityStableIcon() {
 
 function PriorityUrgentIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M12 3.5l9 16H3l9-16z" />
       <path d="M12 10v4" />
       <path d="M12 17h.01" />
@@ -3660,7 +3660,7 @@ function PriorityUrgentIcon() {
 
 function PriorityEmergencyIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M12 3v4" />
       <path d="M12 17v4" />
       <path d="M4.9 6.5l2.8 2.8" />
@@ -3676,7 +3676,7 @@ function PriorityEmergencyIcon() {
 
 function PrintIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M6 9V3h12v6" />
       <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
       <rect x="6" y="14" width="12" height="7" rx="1" />

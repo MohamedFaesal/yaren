@@ -36,17 +36,19 @@ export function LoginPage({ onSuccess }: { onSuccess: (session: Session) => void
           alt=""
           className="absolute inset-0 h-full w-full object-cover"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#07111c]/85 via-[#0b1c2e]/45 to-[#0b1c2e]/25" />
+        {/* Dark at the top (text over the sky) and bottom (tiles over the pool); clear in the middle so the YAREN sign on the building shows. */}
+        <div className="absolute inset-0 bg-gradient-to-b from-[#061E1D]/75 via-[#061E1D]/5 via-55% to-[#061E1D]/80" />
         <div className="relative flex h-full flex-col justify-between px-10 py-10 text-white xl:px-14">
-          <img src="/yaren-logo-white.png" alt="Yaren Healthcare" className="h-16 w-auto" />
-
-          <div className="ui-rise max-w-xl">
-            <h1 className="text-4xl font-bold leading-tight tracking-tight xl:text-5xl">
-              Healthcare Where People Belong
-            </h1>
-            <p className="mt-4 max-w-md text-base text-white/85">
-              Trusted medical care for hotels, resorts and tourism destinations.
-            </p>
+          <div>
+            <img src="/yaren-logo-on-dark.svg" alt="Yaren Healthcare" className="h-16 w-auto" />
+            <div className="ui-rise mt-10 max-w-xl xl:mt-12">
+              <h1 className="text-4xl font-bold leading-tight tracking-tight xl:text-5xl">
+                Healthcare Where People Belong
+              </h1>
+              <p className="mt-4 max-w-md text-base text-white/90">
+                Trusted medical care for hotels, resorts and tourism destinations.
+              </p>
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3 xl:grid-cols-4 xl:gap-4">
@@ -58,9 +60,11 @@ export function LoginPage({ onSuccess }: { onSuccess: (session: Session) => void
         </div>
       </aside>
 
-      <div className="relative flex min-h-screen flex-col bg-surface px-5 py-6 sm:px-8">
+      <div className="relative isolate flex min-h-screen flex-col overflow-hidden bg-canvas px-5 py-6 sm:px-8">
+        {/* Cropped tree (Golden Earth on Parchment), bleeding off the right edge; kept clear of the form text. */}
+        <span className="yaren-tree-crop -z-10 bottom-16 -right-[90px] hidden w-[180px] xl:block" aria-hidden="true" />
         <div className="mb-6 flex items-center justify-between lg:mb-0 lg:justify-end">
-          <img src="/yaren-logo-black.png" alt="Yaren Healthcare" className="h-12 w-auto lg:hidden" />
+          <img src="/yaren-logo.svg" alt="Yaren Healthcare" className="h-12 w-auto lg:hidden" />
           <div className="inline-flex items-center gap-2 rounded-full border border-line bg-surface-2 px-3 py-1.5 text-sm font-medium text-muted-strong">
             <GlobeIcon />
             English
@@ -98,7 +102,7 @@ export function LoginPage({ onSuccess }: { onSuccess: (session: Session) => void
             }}
           >
             <div className="mb-8 hidden text-center lg:block">
-              <img src="/yaren-logo-black.png" alt="Yaren Healthcare" className="mx-auto h-16 w-auto" />
+              <img src="/yaren-logo.svg" alt="Yaren Healthcare" className="mx-auto h-16 w-auto" />
             </div>
 
             <div className="text-center">
@@ -213,7 +217,7 @@ export function LoginPage({ onSuccess }: { onSuccess: (session: Session) => void
 function FeatureTile({ icon, label }: { icon: ReactNode; label: string }) {
   return (
     <div className="flex aspect-square flex-col items-center justify-center rounded-2xl bg-black/40 px-3 py-4 text-center backdrop-blur-md ring-1 ring-white/15">
-      <div className="grid h-14 w-14 place-items-center text-white xl:h-16 xl:w-16">{icon}</div>
+      <div className="grid h-10 w-10 place-items-center text-white xl:h-12 xl:w-12">{icon}</div>
       <p className="mt-3 text-xs font-semibold leading-snug text-white xl:text-[13px]">{label}</p>
     </div>
   );
@@ -221,7 +225,7 @@ function FeatureTile({ icon, label }: { icon: ReactNode; label: string }) {
 
 function UserIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
       <circle cx="12" cy="8" r="3.5" />
       <path d="M5 19.5c1.8-3.2 4.2-4.8 7-4.8s5.2 1.6 7 4.8" strokeLinecap="round" />
     </svg>
@@ -230,7 +234,7 @@ function UserIcon() {
 
 function LockIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
       <rect x="5" y="10" width="14" height="10" rx="2" />
       <path d="M8 10V7.5a4 4 0 0 1 8 0V10" strokeLinecap="round" />
     </svg>
@@ -239,7 +243,7 @@ function LockIcon() {
 
 function EyeIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
       <path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z" />
       <circle cx="12" cy="12" r="2.5" />
     </svg>
@@ -248,7 +252,7 @@ function EyeIcon() {
 
 function EyeOffIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
       <path d="M4 4l16 16" strokeLinecap="round" />
       <path d="M9.5 9.6A3 3 0 0 0 14.4 14.5M7 7.4C4.8 8.8 3.2 11 2.5 12c0 0 3.5 6.5 9.5 6.5 1.7 0 3.2-.5 4.5-1.2M16.7 15.2C18.8 13.8 20.3 11.7 21.5 12c0 0-1.2-2.2-3.3-4" strokeLinecap="round" />
     </svg>
@@ -265,7 +269,7 @@ function ArrowIcon() {
 
 function GlobeIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
       <circle cx="12" cy="12" r="8" />
       <path d="M4 12h16M12 4c2.5 2.8 2.5 13.2 0 16M12 4c-2.5 2.8-2.5 13.2 0 16" />
     </svg>
@@ -274,55 +278,58 @@ function GlobeIcon() {
 
 function HelpIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
       <circle cx="12" cy="12" r="8" />
       <path d="M9.8 9.5a2.2 2.2 0 1 1 3.5 1.8c-.8.6-1.3 1-1.3 2.2" strokeLinecap="round" />
-      <circle cx="12" cy="16.5" r="0.8" fill="currentColor" stroke="none" />
+      <path d="M12 16.5h.01" />
+    </svg>
+  );
+}
+
+function FeatureGlyph({ children }: { children: ReactNode }) {
+  return (
+    <svg viewBox="0 0 24 24" className="h-full w-full" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {children}
     </svg>
   );
 }
 
 function PeopleIcon() {
   return (
-    <svg viewBox="0 0 48 48" className="h-full w-full" fill="currentColor" aria-hidden="true">
-      <circle cx="15" cy="14" r="5" />
-      <circle cx="33" cy="14" r="5" />
-      <circle cx="24" cy="11" r="6" />
-      <path d="M6 36c1.2-6 5.2-9.5 10.5-9.5S25.8 30 27 36H6Z" />
-      <path d="M21 36c1.2-6 5.2-9.5 10.5-9.5S41.8 30 43 36H21Z" />
-      <path d="M14.5 36c1.4-7.2 5.8-11 9.5-11s8.1 3.8 9.5 11H14.5Z" />
-    </svg>
+    <FeatureGlyph>
+      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+      <circle cx="9" cy="7" r="4" />
+      <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+      <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+    </FeatureGlyph>
   );
 }
 
 function ShieldIcon() {
   return (
-    <svg viewBox="0 0 48 48" className="h-full w-full" fill="currentColor" aria-hidden="true">
-      <path d="M24 5 40 11.5v11.8c0 9.4-6.3 16.2-16 19.7-9.7-3.5-16-10.3-16-19.7V11.5L24 5Z" />
-      <path d="M24 10v27.8c.4-.1.7-.3 1.1-.4 7-2.7 11.4-8 11.4-14.9V14.2L24 10Z" fill="rgba(255,255,255,0.22)" />
-      <path d="M24 11v25" stroke="rgba(0,0,0,0.28)" strokeWidth="3" strokeLinecap="round" />
-    </svg>
+    <FeatureGlyph>
+      <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+      <path d="m9 12 2 2 4-4" />
+    </FeatureGlyph>
   );
 }
 
 function ClockIcon() {
   return (
-    <svg viewBox="0 0 48 48" className="h-full w-full" fill="none" aria-hidden="true">
-      <circle cx="24" cy="24" r="16" stroke="currentColor" strokeWidth="4" />
-      <path d="M24 14v11l8 4.5" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx="24" cy="24" r="2.5" fill="currentColor" />
-    </svg>
+    <FeatureGlyph>
+      <circle cx="12" cy="12" r="10" />
+      <path d="M12 6v6l4 2" />
+    </FeatureGlyph>
   );
 }
 
 function PalmIcon() {
   return (
-    <svg viewBox="0 0 48 48" className="h-full w-full" fill="currentColor" aria-hidden="true">
-      <path d="M23 44V20h2v24h-2Z" />
-      <path d="M24 20c-5-1.8-11.5-2.4-17-.5 5.5.2 10.5 2.8 14.2 6.8 1-2.4 2-4.5 2.8-6.3Z" />
-      <path d="M24 20c5-1.8 11.5-2.4 17-.5-5.5.2-10.5 2.8-14.2 6.8-1-2.4-2-4.5-2.8-6.3Z" />
-      <path d="M24 18c-3.2-5-6.4-9.8-4.8-14.5 3.5 3.8 4.4 8.8 4.8 13.2.4-4.4 1.3-9.4 4.8-13.2C30.4 8.2 27.2 13 24 18Z" />
-      <path d="M22 44h4l1 2h-6l1-2Z" />
-    </svg>
+    <FeatureGlyph>
+      <path d="M13 8c0-2.76-2.46-5-5.5-5S2 5.24 2 8h2l1-1 1 1h4" />
+      <path d="M13 7.14A5.82 5.82 0 0 1 16.5 6c3.04 0 5.5 2.24 5.5 5h-3l-1-1-1 1h-3" />
+      <path d="M5.89 9.71c-2.15 2.15-2.3 5.47-.35 7.43l4.24-4.25.7-.7.71-.71 2.12-2.12c-1.95-1.96-5.27-1.8-7.42.35" />
+      <path d="M11 15.5c.5 2.5-.17 4.5-1 6.5h4c2-5.5-.5-12-1-14" />
+    </FeatureGlyph>
   );
 }

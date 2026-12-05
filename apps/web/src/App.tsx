@@ -227,13 +227,14 @@ function AppShell({
       ) : null}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex h-dvh w-[min(18rem,85vw)] min-h-0 flex-col bg-shell px-3 py-5 text-white transition-transform duration-200 ease-out lg:static lg:z-auto lg:h-full lg:w-auto lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex h-dvh w-[min(18rem,85vw)] min-h-0 flex-col overflow-hidden isolate bg-shell px-3 py-5 text-white transition-transform duration-200 ease-out lg:relative lg:z-auto lg:h-full lg:w-auto lg:translate-x-0 ${
           navOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full lg:translate-x-0"
         }`}
         aria-label="Main navigation"
       >
+        <span className="yaren-pattern" aria-hidden="true" />
         <div className="mb-5 flex shrink-0 items-center justify-between gap-3 border-b border-white/10 px-2 pb-5">
-          <img src="/yaren-logo-white.png" alt="Yaren Healthcare" className="h-16 w-auto max-w-full" />
+          <img src="/yaren-logo-on-dark.svg" alt="Yaren Healthcare" className="h-16 w-auto max-w-full" />
           <button
             type="button"
             className="grid h-9 w-9 place-items-center rounded-lg text-white/70 hover:bg-white/10 hover:text-white lg:hidden"
@@ -397,7 +398,7 @@ function AccountMenu({ user, onSignOut }: { user: User; onSignOut: () => void })
           <span className="block max-w-[8rem] truncate text-sm font-semibold leading-tight lg:max-w-[12rem]">{user.name}</span>
           <span className="flex items-center gap-1 text-[11px] text-muted"><RoleIcon role={user.role} boxed={false} />{user.role}</span>
         </span>
-        <svg viewBox="0 0 20 20" className={`hidden h-4 w-4 shrink-0 text-muted transition-transform sm:block ${open ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+        <svg viewBox="0 0 20 20" className={`hidden h-4 w-4 shrink-0 text-muted transition-transform sm:block ${open ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
           <path d="M5 7.5l5 5 5-5" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </button>
@@ -818,7 +819,7 @@ function RegistrarIcon() {
 
 function Icon({ children }: { children: ReactNode }) {
   return (
-    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       {children}
     </svg>
   );

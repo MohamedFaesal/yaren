@@ -6,7 +6,7 @@ import { ConfirmDialog, field, fieldInvalid, label, messageOf, primary, secondar
 
 const typeMeta: Record<PatientDocumentType, { label: string; tone: string; examples: string }> = {
   lab_result: { label: "Lab Result", tone: "bg-panel text-blue", examples: "CBC, CRP, external lab reports" },
-  imaging: { label: "Imaging", tone: "bg-violet-50 text-violet-700", examples: "X-ray, ultrasound, CT, MRI" },
+  imaging: { label: "Imaging", tone: "bg-amaranth-soft text-amaranth", examples: "X-ray, ultrasound, CT, MRI" },
   clinical_photo: { label: "Clinical Photo", tone: "bg-success-soft text-success", examples: "Wound photos, skin lesions" },
   referral: { label: "Referral", tone: "bg-gold-soft text-ink", examples: "Referral letters" },
   consent: { label: "Consent", tone: "bg-surface-3 text-muted-strong", examples: "Consent forms" },
@@ -588,7 +588,7 @@ function MenuItem({ onClick, danger, children }: { onClick: () => void; danger?:
 }
 
 function Glyph({ children }: { children: ReactNode }) {
-  return <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>;
+  return <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>;
 }
 const ClipGlyph = () => <Glyph><path d="M20 11.5l-8 8a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7L9.7 17.2a1.7 1.7 0 0 1-2.4-2.4L15 7" /></Glyph>;
 const PlusGlyph = () => <Glyph><path d="M12 5v14M5 12h14" /></Glyph>;
