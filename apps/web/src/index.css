@@ -541,6 +541,157 @@ h1, h2, h3 {
   transition: background-color 150ms ease;
 }
 
+/* ---------- Welcome intro (after sign-in): gold particles build the YAREN tree, then a window opens onto the app ---------- */
+.mg {
+  --mg-open: 2950ms;
+  --mg-hole: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='48'/%3E%3C/svg%3E");
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  overflow: hidden;
+  isolation: isolate;
+  cursor: pointer;
+  background: radial-gradient(110% 85% at 50% 40%, #17585b 0%, var(--shell) 45%, var(--ink-black) 100%);
+  -webkit-mask-image: linear-gradient(#000 0 0), var(--mg-hole);
+  mask-image: linear-gradient(#000 0 0), var(--mg-hole);
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: 0 0, 50% 40%;
+  mask-position: 0 0, 50% 40%;
+  -webkit-mask-size: 100% 100%, 0 0;
+  mask-size: 100% 100%, 0 0;
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: mg-open 750ms cubic-bezier(0.7, 0, 0.25, 1) var(--mg-open) forwards;
+}
+/* Everything waits until the tree image has loaded and the particles start, so motion and copy stay in sync. */
+.mg:not(.mg--run),
+.mg:not(.mg--run) * { animation-play-state: paused !important; }
+
+.mg-bg { position: absolute; inset: 0; z-index: -1; }
+.mg-bg::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  width: min(70vmin, 640px);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 9999px;
+  background: radial-gradient(circle, color-mix(in srgb, var(--gold) 30%, transparent) 0%, transparent 62%);
+  opacity: 0;
+  animation: mg-bloom 2700ms ease-in-out 500ms forwards;
+}
+.mg-pattern { opacity: 0.06; animation: mg-pan 16s linear infinite; }
+.mg-ring {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  width: calc(var(--r) * 2);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border: 1px solid color-mix(in srgb, var(--gold) 14%, transparent);
+  border-radius: 9999px;
+  animation: mg-ring 1800ms cubic-bezier(0.22, 1, 0.36, 1) var(--d, 0ms) backwards, mg-spin 50s linear infinite;
+}
+.mg-ring--dash { border-style: dashed; border-color: color-mix(in srgb, var(--gold) 20%, transparent); }
+.mg-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+.mg-copy {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 68%;
+  padding: 0 1rem;
+  text-align: center;
+  animation: mg-copy-out 550ms cubic-bezier(0.7, 0, 0.25, 1) 2850ms forwards;
+}
+.mg-eyebrow {
+  font-size: clamp(0.95rem, 1.6vw, 1.2rem);
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--gold);
+  animation: mg-rise 700ms cubic-bezier(0.22, 1, 0.36, 1) 1050ms backwards;
+}
+.mg-title {
+  margin-top: 0.5rem;
+  font-size: clamp(2rem, 4.2vw, 3.25rem);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  color: #fff;
+}
+.mg-title span {
+  display: inline-block;
+  animation: mg-char 700ms cubic-bezier(0.22, 1, 0.36, 1) calc(1250ms + var(--c) * 30ms) backwards;
+}
+.mg-rule {
+  display: block;
+  width: 140px;
+  height: 2px;
+  margin: 1rem auto 0;
+  background: linear-gradient(90deg, transparent, var(--gold), transparent);
+  transform: scaleX(0);
+  animation: mg-rule 800ms cubic-bezier(0.65, 0, 0.35, 1) 1850ms forwards;
+}
+.mg-line {
+  margin-top: 0.85rem;
+  font-size: 1.05rem;
+  color: rgb(255 255 255 / 0.75);
+  animation: mg-rise 700ms cubic-bezier(0.22, 1, 0.36, 1) 2000ms backwards;
+}
+
+@keyframes mg-open {
+  to {
+    -webkit-mask-size: 100% 100%, 340vmax 340vmax;
+    mask-size: 100% 100%, 340vmax 340vmax;
+  }
+}
+@keyframes mg-bloom {
+  0% { opacity: 0; scale: 0.6; }
+  35% { opacity: 1; scale: 1.05; }
+  60% { opacity: 0.7; scale: 0.95; }
+  80% { opacity: 1; scale: 1.1; }
+  100% { opacity: 0; scale: 1.6; }
+}
+@keyframes mg-copy-out { to { transform: translateY(30px) scale(1.08); opacity: 0; } }
+@keyframes mg-pan { to { -webkit-mask-position: 250px 160px; mask-position: 250px 160px; } }
+@keyframes mg-ring { from { opacity: 0; scale: 0.5; } }
+@keyframes mg-spin { to { rotate: 360deg; } }
+@keyframes mg-rise { from { opacity: 0; transform: translateY(14px); } }
+@keyframes mg-char { from { opacity: 0; transform: translateY(0.55em) scale(0.9); } }
+@keyframes mg-rule { to { transform: scaleX(1); } }
+
+/* Beating heart: flags new nurse records the doctor must check. */
+@keyframes heart-beat {
+  0%, 100% { transform: scale(1); }
+  12% { transform: scale(1.28); }
+  24% { transform: scale(0.95); }
+  36% { transform: scale(1.18); }
+  54% { transform: scale(1); }
+}
+@keyframes heart-ring {
+  0% { opacity: 0.55; transform: scale(0.9); }
+  70%, 100% { opacity: 0; transform: scale(2.1); }
+}
+.heart-beat {
+  transform-origin: center;
+  animation: heart-beat 1.1s ease-in-out infinite;
+}
+.heart-ring {
+  background: currentColor;
+  animation: heart-ring 1.1s ease-out infinite;
+}
+.nav-heart {
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--danger) 55%, transparent);
+  animation: nav-heart-glow 1.1s ease-out infinite;
+}
+@keyframes nav-heart-glow {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--danger) 55%, transparent); }
+  70%, 100% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--danger) 0%, transparent); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ui-page-head,
   .ui-page-body,
@@ -557,7 +708,10 @@ h1, h2, h3 {
   .triage-drawer,
   .triage-rise,
   .triage-badge,
-  .care-pulse {
+  .care-pulse,
+  .heart-beat,
+  .heart-ring,
+  .nav-heart {
     animation: none !important;
   }
 }

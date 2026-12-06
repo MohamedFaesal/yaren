@@ -348,15 +348,18 @@ export function Page({
   crumbs,
   action,
   children,
+  className = "",
 }: {
   title: ReactNode;
   description?: ReactNode;
   crumbs: { label: string; to?: string }[];
   action?: ReactNode;
   children: ReactNode;
+  /** Extra classes on the page root, e.g. a dashboard entrance animation. */
+  className?: string;
 }) {
   return (
-    <section className="min-w-0">
+    <section className={`min-w-0 ${className}`}>
       <header className="ui-page-head pb-1">
         <nav className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-muted">
           {crumbs.map((crumb, index) => (
@@ -810,7 +813,7 @@ const statTones: Record<StatTone, string> = {
 
 /** The row every dashboard uses: 2 columns on phones (an odd last card spans both), 3 on tablets, 5 on desktop. */
 export function StatGrid({ children }: { children: ReactNode }) {
-  return <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-5 max-sm:[&>*:last-child:nth-child(odd)]:col-span-2">{children}</div>;
+  return <div className="stat-grid grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-5 max-sm:[&>*:last-child:nth-child(odd)]:col-span-2">{children}</div>;
 }
 
 /**
@@ -855,7 +858,7 @@ export function StatCard({
         </span>
       ) : null}
       <span className="flex items-center gap-2">
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white/70" aria-hidden="true"><StatIcon name={icon} /></span>
+        <span className="stat-icon grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white/70" aria-hidden="true"><StatIcon name={icon} /></span>
         <span className="truncate text-2xl font-bold tabular-nums leading-none sm:text-3xl">{loading ? "—" : value}</span>
       </span>
       <span className="mt-2.5 block text-sm font-bold leading-tight text-ink">{title}</span>
@@ -863,7 +866,7 @@ export function StatCard({
       {footer ? <span className="mt-auto block pt-3"><span className="block border-t border-current/10 pt-2 text-xs font-semibold">{footer}</span></span> : null}
     </>
   );
-  const base = `relative flex h-full min-h-[8.75rem] w-full flex-col rounded-2xl p-3 text-left shadow-card sm:min-h-[9.5rem] sm:p-4 ${statTones[tone]} ${active ? "ring-2 ring-current ring-offset-2 ring-offset-canvas" : ""} ${className}`;
+  const base = `stat-card relative flex h-full min-h-[8.75rem] w-full flex-col rounded-2xl p-3 text-left shadow-card sm:min-h-[9.5rem] sm:p-4 ${statTones[tone]} ${active ? "ring-2 ring-current ring-offset-2 ring-offset-canvas" : ""} ${className}`;
   if (!onClick) return <article className={base}>{body}</article>;
   return (
     <button type="button" aria-pressed={active} title={actionTitle} className={`${base} transition hover:brightness-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current`} onClick={onClick}>
@@ -893,5 +896,18 @@ export function StatIcon({ name }: { name: StatIconName }) {
     <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {paths[name]}
     </svg>
+  );
+}
+
+
+/** A heart that beats (with a soft pulse ring) to flag something the doctor must check now. */
+export function BeatingHeart({ className = "h-4 w-4", ring = true }: { className?: string; ring?: boolean }) {
+  return (
+    <span className={`relative inline-grid shrink-0 place-items-center ${className}`} aria-hidden="true">
+      {ring ? <span className="heart-ring absolute inset-0 rounded-full" /> : null}
+      <svg viewBox="0 0 24 24" className="heart-beat relative h-full w-full" fill="currentColor">
+        <path d="M12 21s-7.5-4.6-9.6-9.4C.9 8 3.1 4.5 6.6 4.5c2.1 0 3.6 1.2 4.4 2.4h2c.8-1.2 2.3-2.4 4.4-2.4 3.5 0 5.7 3.5 4.2 7.1C19.5 16.4 12 21 12 21z" />
+      </svg>
+    </span>
   );
 }

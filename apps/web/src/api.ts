@@ -401,7 +401,7 @@ export function isUuid(value: string) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 }
 
-export type VisitCareStatus = "waiting_for_triage" | "to_doctor" | "consultation_in_progress" | "seen" | "waiting_for_investigation" | "under_nursing_care" | "encounter_complete" | "referred" | "pending_payment" | "patient_left";
+export type VisitCareStatus = "waiting_for_triage" | "triage_in_progress" | "to_doctor" | "consultation_in_progress" | "seen" | "waiting_for_investigation" | "under_nursing_care" | "encounter_complete" | "referred" | "pending_payment" | "patient_left";
 export type InvestigationPhase = "awaiting_collection" | "collected" | "at_lab" | "results_ready";
 
 export function investigationPhaseLabel(phase?: InvestigationPhase | null) {
@@ -414,6 +414,7 @@ export function investigationPhaseLabel(phase?: InvestigationPhase | null) {
 
 export function visitStatusLabel(status?: VisitCareStatus | string | null) {
   if (status === "waiting_for_triage") return "Waiting for triage";
+  if (status === "triage_in_progress") return "Triage in Progress";
   if (status === "to_doctor") return "Waiting for doctor";
   if (status === "consultation_in_progress") return "Consultation In Progress";
   if (status === "seen") return "Seen by the doctor";
@@ -1018,7 +1019,10 @@ export type MedicationOrder = {
   flow_rate_unit: "" | "mL/hr" | "drops/min" | "mL/min" | "mg/hr" | "mcg/min";
   diluent_medication_id: string | null;
   diluent_volume_value: number | null;
+  /** Always in hours. */
   infusion_duration_value: number | null;
+  /** The unit the duration was entered in; the value itself stays in hours. */
+  infusion_duration_unit?: "hours" | "minutes";
   infusion_input: "rate" | "duration";
   monitoring_duration_value: number | null;
   monitoring_duration_unit: "" | "minutes" | "hours";
@@ -1208,6 +1212,10 @@ export type DoctorCaseSummary = {
   referred: number;
   closed: number;
   average_wait_minutes: number;
+  /** Patients with nurse monitoring running or a nursing plan in hand. */
+  under_observation?: number;
+  /** Patients with a nurse record sent to the doctor and not opened yet. */
+  unviewed_nurse_records?: number;
   needs_attention: number;
 };
 
@@ -1332,7 +1340,7 @@ export type TriageQueueResult = {
   total: number;
   page: number;
   page_size: number;
-  summary: { waiting_for_triage: number; waiting_for_investigation: number; to_doctor: number };
+  summary: { waiting_for_triage: number; triage_in_progress?: number; waiting_for_investigation: number; to_doctor: number };
 };
 
 export type TriageDetail = {
@@ -1421,6 +1429,7 @@ export type RegistrarDashboard = {
     referred: number;
     left_encounter_complete: number;
     left_encounter_incomplete: number;
+    waiting_for_triage?: number;
   };
   flow: { stage: RegistrarFlowStage | string; count: number }[];
   queue: {
@@ -1435,6 +1444,8 @@ export type RegistrarDashboard = {
     service_name?: string | null;
     service_code?: string | null;
     stage: RegistrarFlowStage | string;
+    /** The visit's own status, shown when it is more precise than the stage. */
+    status?: string;
     created_at: string;
     /** When the visit entered its current stage. */
     stage_since?: string | null;
@@ -1527,4 +1538,12 @@ export async function api<T>(path: string, options: RequestInit = {}, token?: st
   const body = (await response.json().catch(() => ({}))) as { message?: string };
   if (!response.ok) throw new Error(body.message ?? "Request failed");
   return body as T;
+}
+
+/** "45 min" or "1.5 h" for an infusion duration stored in hours. */
+export function infusionDurationText(order: { infusion_duration_value: number | null; infusion_duration_unit?: "hours" | "minutes" }) {
+  const hours = order.infusion_duration_value;
+  if (hours == null) return null;
+  if (order.infusion_duration_unit === "minutes") return `${Math.round(hours * 60)} min`;
+  return `${hours} h`;
 }

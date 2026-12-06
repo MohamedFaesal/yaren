@@ -98,15 +98,8 @@ export function registerNurseCare(app: FastifyInstance, pool: pg.Pool) {
       samples_to_collect: number;
     }>(
       `SELECT
-         count(*) FILTER (
-           WHERE v.status = 'waiting_for_triage'
-             AND (t.started_at IS NULL OR t.id IS NULL)
-         )::int AS waiting_for_triage,
-         count(*) FILTER (
-           WHERE v.status = 'waiting_for_triage'
-             AND t.started_at IS NOT NULL
-             AND t.completed_at IS NULL
-         )::int AS triage_in_progress,
+         count(*) FILTER (WHERE v.status = 'waiting_for_triage')::int AS waiting_for_triage,
+         count(*) FILTER (WHERE v.status = 'triage_in_progress')::int AS triage_in_progress,
          count(*) FILTER (WHERE v.status = 'to_doctor')::int AS to_doctor,
          count(*) FILTER (
            WHERE v.nursing_plan_status IN ('ordered', 'in_progress')
@@ -185,6 +178,8 @@ export function registerNurseCare(app: FastifyInstance, pool: pg.Pool) {
          JOIN patient_visit_encounters e ON e.visit_id = v.id
          LEFT JOIN patient_visit_triages t ON t.visit_id = v.id
          WHERE ${where} AND e.nursing_status IN ('ordered', 'in_progress', 'cancelled')
+           -- A started plan whose monitoring is running lives in Monitoring / Observations instead.
+           AND NOT (e.nursing_status = 'in_progress' AND v.monitoring_status = 'in_progress')
          UNION ALL
          SELECT v.id AS visit_id, v.patient_id, v.clinic_id, v.hotel_room_no, v.status,
                 mp.status AS nursing_plan_status, v.monitoring_status, v.status_changed_at,
@@ -204,6 +199,7 @@ export function registerNurseCare(app: FastifyInstance, pool: pg.Pool) {
          JOIN patient_visit_management_plans mp ON mp.visit_id = v.id
          LEFT JOIN patient_visit_triages t ON t.visit_id = v.id
          WHERE ${where} AND mp.status IN ('ordered', 'in_progress', 'cancelled')
+           AND NOT (mp.status = 'in_progress' AND v.monitoring_status = 'in_progress')
        ) plans
        ORDER BY order_time DESC NULLS LAST`,
       values,

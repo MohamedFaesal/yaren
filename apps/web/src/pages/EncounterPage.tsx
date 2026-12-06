@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { decimalInput, wholeInput } from "./NurseDashboardPanels";
 import { procedureDetailErrors, procedureFieldActive, procedureFields, procedureFormById, procedureServiceCharges, quantityForAssociatedService, quantityForProcedureForm, readServices, readStaff, readText, serviceMatches, type ProcedureDetails, type ProcedureField, type ProcedureFormDefinition, type ProcedureServiceValue } from "@yaren/shared-kernel";
 import {
   api,
@@ -20,6 +21,7 @@ import {
   type PatientVisit,
   type ProcedureOrder,
   type User,
+  infusionDurationText,
 } from "../api";
 import { canAct } from "../access";
 import { ReferralFields } from "./ReferralFields";
@@ -43,12 +45,13 @@ const frequencies = ["Once", "Once daily", "Every 6 hours", "Every 8 hours", "Ev
 const doseUnits = ["mg", "g", "mcg", "mL", "Ampule", "Vial", "Nebule", "Syringe"] as const;
 const flowRateUnits = ["mL/hr", "drops/min", "mL/min", "mg/hr", "mcg/min"] as const;
 const clearedFlowRate: Pick<MedicationOrder, "flow_rate" | "flow_rate_value" | "flow_rate_unit"> = { flow_rate: "", flow_rate_value: null, flow_rate_unit: "" };
-const clearedAdministration: Pick<MedicationOrder, "flow_rate" | "flow_rate_value" | "flow_rate_unit" | "diluent_medication_id" | "diluent_volume_value" | "infusion_duration_value" | "infusion_input" | "monitoring_duration_value" | "monitoring_duration_unit"> = {
+const clearedAdministration: Pick<MedicationOrder, "flow_rate" | "flow_rate_value" | "flow_rate_unit" | "diluent_medication_id" | "diluent_volume_value" | "infusion_duration_value" | "infusion_duration_unit" | "infusion_input" | "monitoring_duration_value" | "monitoring_duration_unit"> = {
   ...clearedFlowRate,
   diluent_medication_id: null,
   diluent_volume_value: null,
   infusion_duration_value: null,
-  infusion_input: "rate",
+  infusion_duration_unit: "hours",
+  infusion_input: "duration",
   monitoring_duration_value: null,
   monitoring_duration_unit: "",
 };
@@ -534,8 +537,8 @@ export function EncounterPage({ token, actor }: { token: string; actor: User }) 
             <Panel title="Vital Signs" required>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 <VitalField label="Temperature" unit="°C" value={form.temperature_c} alert={abnormal("temp", form.temperature_c)} disabled={locked} onChange={(temperature_c) => update({ temperature_c })} />
-                <VitalField label="Pulse" unit="/min" value={form.pulse} alert={abnormal("pulse", form.pulse)} disabled={locked} onChange={(pulse) => update({ pulse })} />
-                <VitalField label="Respiratory rate" unit="/min" value={form.respiratory_rate} alert={abnormal("rr", form.respiratory_rate)} disabled={locked} onChange={(respiratory_rate) => update({ respiratory_rate })} />
+                <VitalField label="Pulse" unit="/min" whole value={form.pulse} alert={abnormal("pulse", form.pulse)} disabled={locked} onChange={(pulse) => update({ pulse })} />
+                <VitalField label="Respiratory rate" unit="/min" whole value={form.respiratory_rate} alert={abnormal("rr", form.respiratory_rate)} disabled={locked} onChange={(respiratory_rate) => update({ respiratory_rate })} />
                 <label className="text-sm font-medium text-muted-strong">Blood pressure<span className="text-danger"> *</span>
                   <span className="mt-1 flex items-center gap-2">
                     <input
@@ -556,7 +559,7 @@ export function EncounterPage({ token, actor }: { token: string; actor: User }) 
                     <span className="shrink-0 text-xs text-muted">mmHg</span>
                   </span>
                 </label>
-                <VitalField label="SpO2" unit="%" value={form.spo2} alert={abnormal("spo2", form.spo2)} disabled={locked} onChange={(spo2) => update({ spo2 })} />
+                <VitalField label="SpO2" unit="%" whole value={form.spo2} alert={abnormal("spo2", form.spo2)} disabled={locked} onChange={(spo2) => update({ spo2 })} />
               </div>
             </Panel>
           ) : null}
@@ -1028,7 +1031,8 @@ function normalize(encounter: ClinicalEncounter): ClinicalEncounter {
         diluent_medication_id: item.diluent_medication_id ?? null,
         diluent_volume_value: item.diluent_volume_value ?? null,
         infusion_duration_value: item.infusion_duration_value ?? null,
-        infusion_input: item.infusion_input === "duration" ? "duration" : "rate",
+        infusion_duration_unit: item.infusion_duration_unit === "minutes" ? "minutes" : "hours",
+        infusion_input: item.infusion_input === "rate" ? "rate" : "duration",
         monitoring_duration_value: item.monitoring_duration_value ?? null,
         monitoring_duration_unit: item.monitoring_duration_unit || "",
         duration_value,
@@ -1076,7 +1080,8 @@ export function emptyOrder(): MedicationOrder {
     diluent_medication_id: null,
     diluent_volume_value: null,
     infusion_duration_value: null,
-    infusion_input: "rate",
+    infusion_duration_unit: "hours",
+    infusion_input: "duration",
     monitoring_duration_value: null,
     monitoring_duration_unit: "hours",
     instructions: "",
@@ -1766,18 +1771,43 @@ function DiagnosisPicker({
         </p>
       ) : null}
       {locked ? null : (
-        <div className="space-y-2">
-          <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_9rem]">
-            <div className="relative min-w-0">
+        <div className="rounded-xl border border-line bg-surface-2 p-3 sm:p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-strong">{editingId ? "Edit diagnosis" : "Add a diagnosis"}</p>
+            <div className="inline-flex rounded-lg border border-line-strong bg-surface p-0.5" role="radiogroup" aria-label="Diagnosis type">
+              {([["icd11", "ICD-11"], ["free_text", "Free Diagnose"]] as const).map(([value, text]) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={mode === value}
+                  className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${mode === value ? "bg-blue text-white shadow-sm" : "text-muted-strong hover:text-ink"}`}
+                  onClick={() => {
+                    setMode(value);
+                    setResults([]);
+                  }}
+                >
+                  {text}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+            <div className="relative min-w-0 flex-1">
+              <svg viewBox="0 0 20 20" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+                {mode === "icd11" ? <><circle cx="9" cy="9" r="5.5" /><path d="M13.5 13.5L17 17" /></> : <path d="M4 15.5V16h.5L14 6.5 13.5 6zM12 4.5l3.5 3.5" />}
+              </svg>
               <input
-                className={field}
+                className={`${field.replace("mt-1 ", "")} h-11 pl-9`}
                 value={query}
-                placeholder={mode === "icd11" ? "Search ICD-11 (e.g. A01.0 Typhoid fever)…" : "Type a Free Diagnose…"}
+                aria-label={mode === "icd11" ? "Search ICD-11" : "Free diagnosis"}
+                placeholder={mode === "icd11" ? "Search ICD-11 by code or name, e.g. A01.0 Typhoid fever" : "Type a Free Diagnose"}
                 onChange={(event) => setQuery(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.key !== "Enter") return;
                   event.preventDefault();
                   if (mode === "free_text") addFreeText();
+                  else if (results[0]) addIcd(results[0]);
                 }}
               />
               {mode === "icd11" && query.trim().length >= 2 ? (
@@ -1800,33 +1830,17 @@ function DiagnosisPicker({
                 </ul>
               ) : null}
             </div>
-            <select
-              className={field}
-              value={mode}
-              onChange={(event) => {
-                setMode(event.target.value as "icd11" | "free_text");
-                setResults([]);
-              }}
-            >
-              <option value="icd11">ICD-11</option>
-              <option value="free_text">Free Diagnose</option>
-            </select>
+            {editingId ? (
+              <button type="button" className={`${secondary} h-11 shrink-0 px-4`} onClick={() => { setEditingId(null); setQuery(""); }}>
+                Cancel
+              </button>
+            ) : null}
           </div>
-          <button
-            type="button"
-            className={`${secondary} h-9 px-3 text-sm`}
-            onClick={() => {
-              if (mode === "free_text") addFreeText();
-              else if (results[0]) addIcd(results[0]);
-            }}
-          >
-            {editingId ? "Save diagnosis" : "+ Add Diagnosis"}
-          </button>
-          {editingId ? (
-            <button type="button" className="text-xs font-semibold text-muted hover:text-ink" onClick={() => { setEditingId(null); setQuery(""); }}>
-              Cancel edit
-            </button>
-          ) : null}
+          <p className="mt-2 text-xs text-muted">
+            {mode === "icd11"
+              ? "Pick a code from the list, or press Enter to use the top match."
+              : editingId ? "Press Enter to save the change." : "Press Enter to add it."}
+          </p>
         </div>
       )}
     </div>
@@ -2198,7 +2212,7 @@ function MedicationOrderRow({
   const identity = [row.strength, row.dosage_form].filter((part) => part.trim()).join(" · ");
   const summary = prescriptionSummary(row);
   const administration = [
-    row.infusion_duration_value != null ? `Infusion ${row.infusion_duration_value} h` : "",
+    row.infusion_duration_value != null ? `Infusion ${infusionDurationText(row)}` : "",
     row.flow_rate ? `at ${row.flow_rate}` : "",
     diluent ? `in ${diluent}${row.diluent_volume_value != null ? ` ${row.diluent_volume_value} mL` : ""}` : "",
     row.monitoring_duration_value === 0 ? "No monitoring" : row.monitoring_duration_value != null ? `Monitor ${row.monitoring_duration_value} ${row.monitoring_duration_unit || "hours"}` : "",
@@ -2293,6 +2307,7 @@ export function MedicationOrderDialog({
   const currency = nationality === "Egyptian" ? "EGP" : "EUR";
   const rateLocked = locked || draft.infusion_input === "duration";
   const durationLocked = locked || draft.infusion_input !== "duration";
+  const durationInMinutes = draft.infusion_duration_unit === "minutes";
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -2666,22 +2681,26 @@ export function MedicationOrderDialog({
                     <AmountWithUnit
                       amountLabel="Infusion duration"
                       unitLabel="Infusion duration unit"
-                      amount={draft.infusion_duration_value}
-                      unit="hours"
-                      units={[{ value: "hours", label: "Hour(s)" }]}
-                      placeholder="Hours"
+                      amount={durationInMinutes
+                        ? (draft.infusion_duration_value == null ? null : Math.round(draft.infusion_duration_value * 60))
+                        : draft.infusion_duration_value}
+                      unit={durationInMinutes ? "minutes" : "hours"}
+                      units={[{ value: "hours", label: "Hour(s)" }, { value: "minutes", label: "Minute(s)" }]}
+                      placeholder={durationInMinutes ? "Minutes" : "Hours"}
                       step="any"
                       disabled={durationLocked}
                       invalid={Boolean(problems.infusion) && !durationLocked}
                       onAmount={(raw) => {
                         const amount = raw ? Number(raw) : null;
-                        const infusion_duration_value = amount != null && Number.isFinite(amount) && amount > 0 ? Math.round(amount * 100) / 100 : null;
+                        const valid = amount != null && Number.isFinite(amount) && amount > 0;
+                        // Stored in hours either way, so pricing and the rate calculation stay unchanged.
+                        const infusion_duration_value = !valid ? null : durationInMinutes ? Math.round((amount / 60) * 10000) / 10000 : Math.round(amount * 100) / 100;
                         setDraft((current) => {
                           const next = { ...current, infusion_duration_value, infusion_input: "duration" as const };
                           return { ...next, ...syncInfusion(next, "duration") };
                         });
                       }}
-                      onUnit={() => undefined}
+                      onUnit={(value) => setDraft((current) => ({ ...current, infusion_duration_unit: value === "minutes" ? "minutes" : "hours" }))}
                     />
                     {durationLocked ? <p className="mt-1 text-xs text-muted">Calculated automatically from selected volume and infusion rate.</p> : null}
                   </div>
@@ -3597,18 +3616,25 @@ function withoutIncompleteRows(form: ClinicalEncounter): ClinicalEncounter {
   };
 }
 
-function VitalField({ label: name, unit, value, alert, disabled, onChange }: { label: string; unit: string; value: number | null; alert: boolean; disabled: boolean; onChange: (value: number | null) => void }) {
+/** Temperature takes one decimal place; the other vitals take whole numbers only. */
+function VitalField({ label: name, unit, value, alert, disabled, whole = false, onChange }: { label: string; unit: string; value: number | null; alert: boolean; disabled: boolean; whole?: boolean; onChange: (value: number | null) => void }) {
+  // Keep the typed text so "37." can be entered on the way to "37.5".
+  const [text, setText] = useState(value == null ? "" : String(value));
+  useEffect(() => {
+    setText((current) => (current !== "" && Number(current) === value ? current : value == null ? "" : String(value)));
+  }, [value]);
   return (
     <label className={`text-sm font-medium ${alert ? "text-danger" : "text-muted-strong"}`}>{name}<span className="text-danger"> *</span>
       <span className="mt-1 flex items-center gap-2">
         <input
           className={`${field} ${alert ? "border-danger text-danger" : ""}`}
-          inputMode="decimal"
+          inputMode={whole ? "numeric" : "decimal"}
           disabled={disabled}
-          value={value ?? ""}
+          value={text}
           onChange={(event) => {
-            const next = event.target.value.trim();
-            onChange(next === "" ? null : Number(next));
+            const next = whole ? wholeInput(event.target.value) : decimalInput(event.target.value);
+            setText(next);
+            onChange(next === "" || next === "." ? null : Number(next));
           }}
         />
         <span className="shrink-0 text-xs text-muted">{unit}</span>

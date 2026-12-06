@@ -15,7 +15,10 @@ import {
 import { changed, noteActivity } from "./activity.js";
 import { investigationPhaseSql } from "../investigation-helpers.js";
 
-const visitStatuses = ["waiting_for_triage", "waiting_for_investigation", "to_doctor"] as const;
+const visitStatuses = ["waiting_for_triage", "triage_in_progress", "waiting_for_investigation", "to_doctor"] as const;
+/** Statuses where the triage form is still open for the nurse. */
+const triageOpenStatuses = ["waiting_for_triage", "triage_in_progress"];
+const statusLabel = (status: string) => (status === "triage_in_progress" ? "Triage in Progress" : "Waiting for triage");
 const triageCategories = ["emergency", "urgent", "normal"] as const;
 const historyKeys = [
   "hypertension",
@@ -94,12 +97,15 @@ export function registerTriage(app: FastifyInstance, pool: pg.Pool) {
     const query = readQueueQuery(request.query);
     const scope = viewWhere(access, request.user.sub, "triage", { owner: "p.added_by", clinic: "v.clinic_id" });
     const values: unknown[] = [...scope.params];
-    const clauses = [`v.deleted_at IS NULL`, `p.deleted_at IS NULL`, `v.status IN ('waiting_for_triage', 'waiting_for_investigation', 'to_doctor')`, scope.sql];
+    const clauses = [`v.deleted_at IS NULL`, `p.deleted_at IS NULL`, `v.status IN ('waiting_for_triage', 'triage_in_progress', 'waiting_for_investigation', 'to_doctor')`, scope.sql];
     if (query.clinicId) {
       values.push(query.clinicId);
       clauses.push(`v.clinic_id = $${values.length}`);
     }
-    if (query.status) {
+    if (query.status === "waiting_for_triage") {
+      // The triage tab lists visits not started yet and those in progress.
+      clauses.push(`v.status IN ('waiting_for_triage', 'triage_in_progress')`);
+    } else if (query.status) {
       values.push(query.status);
       clauses.push(`v.status = $${values.length}`);
     }
@@ -136,14 +142,17 @@ export function registerTriage(app: FastifyInstance, pool: pg.Pool) {
     );
     const summary = {
       waiting_for_triage: 0,
+      triage_in_progress: 0,
       waiting_for_investigation: 0,
       to_doctor: 0,
     };
     for (const row of counts.rows) {
-      if (row.status === "waiting_for_triage" || row.status === "waiting_for_investigation" || row.status === "to_doctor") {
+      if (row.status === "waiting_for_triage" || row.status === "triage_in_progress" || row.status === "waiting_for_investigation" || row.status === "to_doctor") {
         summary[row.status] = row.count;
       }
     }
+    // The triage tab badge counts both waiting and in-progress visits.
+    summary.waiting_for_triage += summary.triage_in_progress;
 
     const counted = await pool.query<{ total: number }>(`SELECT count(*)::int AS total ${from}`, values);
     const total = counted.rows[0]?.total ?? 0;
@@ -152,7 +161,7 @@ export function registerTriage(app: FastifyInstance, pool: pg.Pool) {
     const result = await pool.query(
       `SELECT ${visitQueueColumns}
        ${from}
-       ORDER BY v.created_at DESC
+       ORDER BY (v.status = 'triage_in_progress') DESC, v.created_at DESC
        LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
       [...values, query.pageSize, (page - 1) * query.pageSize],
     );
@@ -208,6 +217,10 @@ export function registerTriage(app: FastifyInstance, pool: pg.Pool) {
     const attentionValues = [...values];
     const focus = readCaseFocus(request.query);
     const phaseExpr = investigationPhaseSql("v");
+    // "Today" starts at the viewer's local midnight (sent by the browser), not the server's UTC midnight.
+    const todayFrom = readTodayFrom(request.query);
+    const summaryValues = [...values, todayFrom];
+    const todayParam = `$${summaryValues.length}::timestamptz`;
     const summaryFrom = `
       FROM patient_visits v
       JOIN clinics c ON c.id = v.clinic_id
@@ -230,6 +243,8 @@ export function registerTriage(app: FastifyInstance, pool: pg.Pool) {
       at_lab: number;
       results_ready: number;
       under_nursing_care: number;
+      under_observation: number;
+      unviewed_nurse_records: number;
       encounter_complete: number;
       referred: number;
       closed: number;
@@ -237,7 +252,7 @@ export function registerTriage(app: FastifyInstance, pool: pg.Pool) {
       needs_attention: number;
     }>(
       `SELECT count(*) FILTER (WHERE v.status = 'to_doctor')::int AS waiting,
-              count(*) FILTER (WHERE v.status = 'to_doctor' AND t.completed_at >= date_trunc('day', now()))::int AS today,
+              count(*) FILTER (WHERE t.completed_at >= ${todayParam})::int AS today,
               count(*) FILTER (WHERE v.status = 'to_doctor' AND t.triage_category IN ('emergency', 'urgent'))::int AS to_see_now,
               count(*) FILTER (WHERE v.status = 'to_doctor' AND t.triage_category = 'emergency')::int AS emergency,
               count(*) FILTER (WHERE v.status = 'to_doctor' AND t.triage_category = 'urgent')::int AS urgent,
@@ -249,13 +264,24 @@ export function registerTriage(app: FastifyInstance, pool: pg.Pool) {
               count(*) FILTER (WHERE ${phaseExpr} = 'at_lab')::int AS at_lab,
               count(*) FILTER (WHERE ${phaseExpr} = 'results_ready')::int AS results_ready,
               count(*) FILTER (WHERE v.status = 'under_nursing_care')::int AS under_nursing_care,
+              count(*) FILTER (
+                WHERE v.status NOT IN ('encounter_complete', 'referred')
+                  AND (v.monitoring_status = 'in_progress' OR v.nursing_plan_status IN ('ordered', 'in_progress'))
+              )::int AS under_observation,
+              count(*) FILTER (
+                WHERE (v.monitoring_status = 'in_progress' OR v.status NOT IN ('encounter_complete', 'referred', 'patient_left'))
+                  AND EXISTS (
+                    SELECT 1 FROM patient_visit_nurse_observations o
+                    WHERE o.visit_id = v.id AND o.sent_to_doctor_at IS NOT NULL AND o.doctor_viewed_at IS NULL
+                  )
+              )::int AS unviewed_nurse_records,
               count(*) FILTER (WHERE v.status = 'encounter_complete')::int AS encounter_complete,
               count(*) FILTER (WHERE v.status = 'referred')::int AS referred,
               count(*) FILTER (WHERE v.status IN ('encounter_complete', 'referred', 'under_nursing_care'))::int AS closed,
               count(*) FILTER (WHERE v.status IN ('to_doctor', 'consultation_in_progress', 'waiting_for_investigation', 'under_nursing_care'))::int AS needs_attention,
               COALESCE(ROUND(AVG(EXTRACT(EPOCH FROM (now() - t.completed_at)) / 60) FILTER (WHERE v.status = 'to_doctor'))::int, 0) AS average_wait_minutes
        ${summaryFrom}`,
-      values,
+      summaryValues,
     );
     if (focus === "waiting") clauses.push("v.status = 'to_doctor'");
     if (focus === "consultation_in_progress") clauses.push("v.status = 'consultation_in_progress'");
@@ -265,7 +291,10 @@ export function registerTriage(app: FastifyInstance, pool: pg.Pool) {
     if (focus === "awaiting_collection" || focus === "collected" || focus === "at_lab" || focus === "results_ready") {
       clauses.push(`${phaseExpr} = '${focus}'`);
     }
-    if (focus === "today") clauses.push("v.status = 'to_doctor' AND t.completed_at >= date_trunc('day', now())");
+    if (focus === "today") {
+      values.push(todayFrom);
+      clauses.push(`t.completed_at >= $${values.length}::timestamptz`);
+    }
     if (focus === "now") clauses.push("v.status = 'to_doctor' AND t.triage_category IN ('emergency', 'urgent')");
     if (focus === "emergency" || focus === "urgent" || focus === "normal") {
       clauses.push("v.status = 'to_doctor'");
@@ -325,6 +354,8 @@ export function registerTriage(app: FastifyInstance, pool: pg.Pool) {
       at_lab: 0,
       results_ready: 0,
       under_nursing_care: 0,
+      under_observation: 0,
+      unviewed_nurse_records: 0,
       encounter_complete: 0,
       referred: 0,
       closed: 0,
@@ -668,13 +699,66 @@ export function registerTriage(app: FastifyInstance, pool: pg.Pool) {
     };
   });
 
+  app.post("/api/patients/:patientId/visits/:id/triage/start", { preHandler: authenticate }, async (request) => {
+    const { patientId, id } = request.params as { patientId: string; id: string };
+    const visit = await findVisitCore(pool, patientId, id);
+    if (!visit) throw new ApplicationError(404, "not_found", "Visit was not found");
+    if (!triageOpenStatuses.includes(visit.status)) {
+      throw new ApplicationError(422, "invalid_status", "Triage can only be started while the patient is waiting for triage");
+    }
+    const access = await loadAccess(pool, request.user);
+    await assertClinicScoped(access, request.user.sub, "triage", ["update"], visit.clinic_id, visit.patient_added_by);
+    if (visit.status === "waiting_for_triage") {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const moved = await client.query(
+          `UPDATE patient_visits
+           SET status = 'triage_in_progress', status_changed_at = now(), updated_at = now()
+           WHERE id = $1 AND deleted_at IS NULL AND status = 'waiting_for_triage'`,
+          [id],
+        );
+        if (moved.rowCount) {
+          await client.query(
+            `INSERT INTO patient_visit_triages (visit_id, started_by, started_at)
+             VALUES ($1, $2, now())
+             ON CONFLICT (visit_id) DO UPDATE
+               SET started_by = COALESCE(patient_visit_triages.started_by, EXCLUDED.started_by),
+                   started_at = COALESCE(patient_visit_triages.started_at, EXCLUDED.started_at)`,
+            [id, request.user.sub],
+          );
+          await client.query(
+            `INSERT INTO patient_visit_status_history (visit_id, from_status, to_status, changed_by)
+             VALUES ($1, 'waiting_for_triage', 'triage_in_progress', $2)`,
+            [id, request.user.sub],
+          );
+        }
+        await client.query("COMMIT");
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      } finally {
+        client.release();
+      }
+      noteActivity(request, {
+        summary: `Started triage for ${visit.patient_name}`,
+        changes: [changed("Status", "Waiting for triage", "Triage in Progress")].filter((item) => item !== null),
+      });
+    }
+    return {
+      visit: await findVisitCore(pool, patientId, id),
+      triage: await findTriage(pool, id),
+      history: await listStatusHistory(pool, id),
+    };
+  });
+
   app.put("/api/patients/:patientId/visits/:id/triage", { preHandler: authenticate }, async (request) => {
     const { patientId, id } = request.params as { patientId: string; id: string };
     const body = parse(triageDraftSchema, request.body);
     const visit = await findVisitCore(pool, patientId, id);
     if (!visit) throw new ApplicationError(404, "not_found", "Visit was not found");
-    if (visit.status !== "waiting_for_triage") {
-      throw new ApplicationError(422, "invalid_status", "Triage can only be edited while waiting for triage");
+    if (!triageOpenStatuses.includes(visit.status)) {
+      throw new ApplicationError(422, "invalid_status", "Triage can only be edited while waiting for triage or in progress");
     }
     const access = await loadAccess(pool, request.user);
     await assertClinicScoped(access, request.user.sub, "triage", ["update"], visit.clinic_id, visit.patient_added_by);
@@ -746,8 +830,8 @@ export function registerTriage(app: FastifyInstance, pool: pg.Pool) {
     const body = parse(triageCompleteSchema, request.body);
     const visit = await findVisitCore(pool, patientId, id);
     if (!visit) throw new ApplicationError(404, "not_found", "Visit was not found");
-    if (visit.status !== "waiting_for_triage") {
-      throw new ApplicationError(422, "invalid_status", "Only visits waiting for triage can be sent to a doctor");
+    if (!triageOpenStatuses.includes(visit.status)) {
+      throw new ApplicationError(422, "invalid_status", "Only visits waiting for triage or in triage can be sent to a doctor");
     }
     const access = await loadAccess(pool, request.user);
     await assertClinicScoped(access, request.user.sub, "triage", ["update"], visit.clinic_id, visit.patient_added_by);
@@ -763,19 +847,19 @@ export function registerTriage(app: FastifyInstance, pool: pg.Pool) {
              status_changed_at = now(),
              assigned_doctor_id = $2,
              updated_at = now()
-         WHERE id = $1 AND deleted_at IS NULL AND status = 'waiting_for_triage'`,
+         WHERE id = $1 AND deleted_at IS NULL AND status IN ('waiting_for_triage', 'triage_in_progress')`,
         [id, body.assigned_doctor_id],
       );
       await client.query(
         `INSERT INTO patient_visit_status_history (visit_id, from_status, to_status, changed_by)
-         VALUES ($1, 'waiting_for_triage', 'to_doctor', $2)`,
-        [id, request.user.sub],
+         VALUES ($1, $3, 'to_doctor', $2)`,
+        [id, request.user.sub, visit.status],
       );
       await client.query("COMMIT");
       noteActivity(request, {
         summary: `Sent ${visit.patient_name} to doctor after triage`,
         changes: [
-          changed("Status", "Waiting for triage", "Waiting for doctor"),
+          changed("Status", statusLabel(visit.status), "Waiting for doctor"),
           changed("Triage category", null, body.triage_category),
         ].filter((item) => item !== null),
       });
@@ -797,8 +881,8 @@ export function registerTriage(app: FastifyInstance, pool: pg.Pool) {
     const body = parse(triageRecordSchema, request.body ?? {});
     const visit = await findVisitCore(pool, patientId, id);
     if (!visit) throw new ApplicationError(404, "not_found", "Visit was not found");
-    if (visit.status !== "waiting_for_triage") {
-      throw new ApplicationError(422, "invalid_status", "Only a visit waiting for triage can be marked as patient left");
+    if (!triageOpenStatuses.includes(visit.status)) {
+      throw new ApplicationError(422, "invalid_status", "Only a visit waiting for triage or in triage can be marked as patient left");
     }
     const access = await loadAccess(pool, request.user);
     await assertClinicScoped(access, request.user.sub, "triage", ["update"], visit.clinic_id, visit.patient_added_by);
@@ -813,18 +897,18 @@ export function registerTriage(app: FastifyInstance, pool: pg.Pool) {
              status_changed_at = now(),
              assigned_doctor_id = NULL,
              updated_at = now()
-         WHERE id = $1 AND deleted_at IS NULL AND status = 'waiting_for_triage'`,
+         WHERE id = $1 AND deleted_at IS NULL AND status IN ('waiting_for_triage', 'triage_in_progress')`,
         [id],
       );
       await client.query(
         `INSERT INTO patient_visit_status_history (visit_id, from_status, to_status, changed_by)
-         VALUES ($1, 'waiting_for_triage', 'patient_left', $2)`,
-        [id, request.user.sub],
+         VALUES ($1, $3, 'patient_left', $2)`,
+        [id, request.user.sub, visit.status],
       );
       await client.query("COMMIT");
       noteActivity(request, {
         summary: `Recorded that ${visit.patient_name} left`,
-        changes: [changed("Status", "Waiting for triage", "Patient Left")].filter((item) => item !== null),
+        changes: [changed("Status", statusLabel(visit.status), "Patient Left")].filter((item) => item !== null),
       });
       return {
         visit: await findVisitCore(pool, patientId, id),
@@ -1115,6 +1199,19 @@ function compareDoctorAttention(
   const leftTime = new Date(left.status_changed_at ?? left.triage_completed_at ?? 0).getTime();
   const rightTime = new Date(right.status_changed_at ?? right.triage_completed_at ?? 0).getTime();
   return rightTime - leftTime;
+}
+
+/** The start of "today" as an ISO timestamp from the browser; falls back to the server's midnight. */
+function readTodayFrom(query: unknown) {
+  const raw = (query as { today_from?: unknown } | undefined)?.today_from;
+  if (typeof raw === "string") {
+    const parsed = new Date(raw);
+    const age = Date.now() - parsed.getTime();
+    if (!Number.isNaN(parsed.getTime()) && age >= 0 && age <= 36 * 60 * 60 * 1000) return parsed.toISOString();
+  }
+  const midnight = new Date();
+  midnight.setHours(0, 0, 0, 0);
+  return midnight.toISOString();
 }
 
 function readCaseFocus(query: unknown) {

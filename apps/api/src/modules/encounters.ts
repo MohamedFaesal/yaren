@@ -102,7 +102,9 @@ const encounterSchema = z.object({
     diluent_medication_id: z.string().uuid().nullable().optional().transform((value) => value ?? null),
     diluent_volume_value: z.number().positive().max(100000).nullable().optional().transform((value) => value ?? null),
     infusion_duration_value: z.number().positive().max(1000).nullable().optional().transform((value) => value ?? null),
-    infusion_input: z.enum(["rate", "duration"]).optional().transform((value) => value ?? "rate"),
+    /** The infusion duration is stored in hours; this only remembers the unit the doctor entered it in. */
+    infusion_duration_unit: z.enum(["hours", "minutes"]).optional().transform((value) => value ?? "hours"),
+    infusion_input: z.enum(["rate", "duration"]).optional().transform((value) => value ?? "duration"),
     monitoring_duration_value: z.number().min(0).max(1000).nullable().optional().transform((value) => value ?? null),
     monitoring_duration_unit: z.enum(["", "minutes", "hours"]).optional().transform((value) => value ?? ""),
     instructions: z.string().trim().max(500).optional().transform((value) => value ?? ""),

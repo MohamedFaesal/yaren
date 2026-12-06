@@ -102,6 +102,7 @@ export function VisitsPage({ token, actor }: { token: string; actor: User }) {
             options={[
               { value: "", label: "Any status" },
               { value: "waiting_for_triage", label: "Waiting for triage" },
+              { value: "triage_in_progress", label: "Triage in Progress" },
               { value: "to_doctor", label: "Waiting for doctor" },
               { value: "consultation_in_progress", label: "Consultation In Progress" },
               { value: "patient_left", label: "Patient Left" },
@@ -257,6 +258,8 @@ function VisitStatus({ status, phase }: { status?: VisitCareStatus; phase?: Inve
           ? "bg-panel text-blue"
           : status === "pending_payment" || status === "waiting_for_triage"
             ? "bg-warning-soft text-warning"
-            : "bg-panel text-blue";
+            : status === "triage_in_progress"
+              ? "bg-info-soft text-info"
+              : "bg-panel text-blue";
   return <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${tone}`}>{visitStatusText({ status, investigation_phase: phase })}</span>;
 }

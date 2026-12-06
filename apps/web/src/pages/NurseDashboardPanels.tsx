@@ -27,6 +27,7 @@ import {
   type LabOption,
   type ProcedureOrder,
   type SampleCollectionItem,
+  infusionDurationText,
 } from "../api";
 import { procedureServiceCharges, type ProcedureDetails } from "@yaren/shared-kernel";
 import { useToast } from "../toast";
@@ -658,14 +659,14 @@ function MonitoringPlanDetailCard({
         </div>
       </div>
       <div className="px-4 py-4">
-        <PlanOrders plan={plan} catalog={catalog} />
+        <PlanOrders plan={plan} catalog={catalog} collapsibleMedications />
       </div>
     </section>
   );
 }
 
 /** Orders of one management plan, laid out for the nurse who carries them out. */
-function PlanOrders({ plan, catalog }: { plan: ManagementPlanRecord; catalog: CatalogMedication[] }) {
+function PlanOrders({ plan, catalog, collapsibleMedications = false, medicationsStartOpen = false }: { plan: ManagementPlanRecord; catalog: CatalogMedication[]; collapsibleMedications?: boolean; medicationsStartOpen?: boolean }) {
   const medicationOrders = plan.medication_orders;
   const standaloneProcedures = plan.procedure_orders.filter((order) => !order.linked_medication_order_id && order.billing_scope !== "plan");
   const planScopedServices = plan.procedure_orders.filter((order) => order.billing_scope === "plan");
@@ -705,6 +706,8 @@ function PlanOrders({ plan, catalog }: { plan: ManagementPlanRecord; catalog: Ca
                 catalog={catalog}
                 linked={plan.procedure_orders.filter((procedure) => procedure.linked_medication_order_id === order.id)}
                 planServices={planScopedServices.filter((service) => firstMedicationForPlanService(medicationOrders, catalog, service.procedure_id) === order.id)}
+                collapsible={collapsibleMedications}
+                startOpen={medicationsStartOpen}
               />
             ))}
           </ol>
@@ -1599,7 +1602,7 @@ export function ManagementPlanModal({
           ) : null}
 
           {selectedPlan ? (
-            <PlanOrders plan={selectedPlan} catalog={catalog} />
+            <PlanOrders plan={selectedPlan} catalog={catalog} collapsibleMedications medicationsStartOpen />
           ) : (
             <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center text-sm text-muted">This management plan was not found on the visit.</p>
           )}
@@ -1616,13 +1619,20 @@ function NurseMedicationCard({
   catalog,
   linked,
   planServices,
+  collapsible = false,
+  startOpen = false,
 }: {
   index: number;
   order: MedicationOrder;
   catalog: CatalogMedication[];
   linked: ProcedureOrder[];
   planServices: ProcedureOrder[];
+  /** Start folded to the summary line; the header opens the details. */
+  collapsible?: boolean;
+  /** When collapsible, whether the details start shown. */
+  startOpen?: boolean;
 }) {
+  const [open, setOpen] = useState(!collapsible || startOpen);
   const identity = [order.strength, order.dosage_form].filter((part) => part.trim()).join(" · ");
   const dose = order.dose.trim()
     || (order.dose_value != null && order.dose_unit ? `${order.dose_value} ${order.dose_unit}` : null);
@@ -1634,7 +1644,7 @@ function NurseMedicationCard({
     : null;
   const administration = [
     { label: "Flow rate", value: order.flow_rate.trim() || (order.flow_rate_value != null && order.flow_rate_unit ? `${order.flow_rate_value} ${order.flow_rate_unit}` : null) },
-    { label: "Infusion time", value: order.infusion_duration_value != null ? `${order.infusion_duration_value} h` : null },
+    { label: "Infusion time", value: infusionDurationText(order) },
     {
       label: "Diluent",
       value: diluentName
@@ -1656,10 +1666,14 @@ function NurseMedicationCard({
   ];
   const route = order.route.trim();
   const frequency = order.frequency.trim();
+  const HeaderTag = collapsible ? "button" : "div";
 
   return (
     <li className="overflow-hidden rounded-2xl border border-warning-line bg-surface">
-      <div className="flex flex-wrap items-start gap-3 bg-warning-soft/50 px-4 py-3">
+      <HeaderTag
+        {...(collapsible ? { type: "button" as const, "aria-expanded": open, onClick: () => setOpen((value) => !value) } : {})}
+        className={`flex w-full flex-wrap items-start gap-3 bg-warning-soft/50 px-4 py-3 text-left ${collapsible ? "transition hover:bg-warning-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-warning" : ""}`}
+      >
         <span className="mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-warning text-xs font-bold text-white">{index + 1}</span>
         <div className="min-w-0 flex-1">
           <p className="text-base font-bold leading-6 text-ink">
@@ -1671,8 +1685,14 @@ function NurseMedicationCard({
           </p>
         </div>
         {route ? <span className="shrink-0 rounded-full bg-blue px-2.5 py-1 text-xs font-semibold text-white">{route}</span> : null}
-      </div>
-      <div className="space-y-3 px-4 py-3 empty:hidden">
+        {collapsible ? (
+          <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-full text-muted-strong" aria-hidden="true">
+            <svg viewBox="0 0 20 20" className={`h-4 w-4 transition-transform duration-200 ${open ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M5 7.5l5 5 5-5" /></svg>
+          </span>
+        ) : null}
+      </HeaderTag>
+      {open ? (
+      <div className="ui-fade space-y-3 px-4 py-3 empty:hidden">
         {administration.length > 0 ? (
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
           {administration.map((item) => (
@@ -1688,6 +1708,7 @@ function NurseMedicationCard({
         ) : null}
         <NursingTaskList items={attached} />
       </div>
+      ) : null}
     </li>
   );
 }
@@ -2030,14 +2051,13 @@ export function RecordMonitoringModal({
               {last?.recorded_at ? `Compared with the last reading, ${formatWhen(last.recorded_at)}` : "First reading for this visit"}
             </p>
           </div>
-          <div className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             <VitalInput
               label="Temperature"
               unit="°C"
               range="36.0 – 37.5"
               value={temperature}
               onChange={(value) => setTemperature(decimalInput(value))}
-              placeholder="36.8"
               inputMode="decimal"
               check={checks.temp}
               last={last?.temperature_c ?? null}
@@ -2049,7 +2069,6 @@ export function RecordMonitoringModal({
               range="60 – 100"
               value={pulse}
               onChange={(value) => setPulse(wholeInput(value))}
-              placeholder="72"
               check={checks.pulse}
               last={last?.pulse ?? null}
             />
@@ -2059,7 +2078,6 @@ export function RecordMonitoringModal({
               range="12 – 20"
               value={respiratory}
               onChange={(value) => setRespiratory(wholeInput(value))}
-              placeholder="16"
               check={checks.rr}
               last={last?.respiratory_rate ?? null}
             />
@@ -2069,7 +2087,6 @@ export function RecordMonitoringModal({
               range="95 – 100"
               value={spo2}
               onChange={(value) => setSpo2(wholeInput(value))}
-              placeholder="98"
               check={checks.spo2}
               last={last?.spo2 ?? null}
             />
@@ -2087,16 +2104,15 @@ export function RecordMonitoringModal({
             priority={entered ? priority : null}
             flagged={flagged.map(([key, check]) => ({ name: vitalNames[key], check }))}
           />
-          <label className="mt-3 block rounded-2xl border border-line-strong bg-surface px-3 py-2.5 focus-within:ring-2 focus-within:ring-blue/20">
-            <span className="flex min-h-6 items-center justify-between gap-2">
+          <label className="mt-3 block rounded-xl border border-line-strong bg-surface px-2.5 py-2 focus-within:ring-2 focus-within:ring-blue/20">
+            <span className="flex min-h-5 items-center justify-between gap-2">
               <span className="text-[11px] font-bold uppercase tracking-wide text-muted-strong">Nursing notes</span>
               <span className="text-[11px] text-muted">Optional · {notes.length}/500</span>
             </span>
             <textarea
-              className="mt-1 min-h-20 w-full resize-y bg-transparent text-sm text-ink outline-none placeholder:text-muted-soft"
+              className="mt-1 min-h-16 w-full resize-y bg-transparent text-sm text-ink outline-none"
               maxLength={500}
               value={notes}
-              placeholder="How the patient looks, complaints, actions taken…"
               onChange={(event) => setNotes(event.target.value)}
             />
           </label>
@@ -2434,14 +2450,16 @@ export function parsePressure(value: string | null) {
   return match ? { systolic: Number(match[1]), diastolic: Number(match[2]) } : null;
 }
 
-function decimalInput(value: string) {
+/** Temperature: digits with at most one decimal place, e.g. 37.5. */
+export function decimalInput(value: string) {
   const cleaned = value.replace(/[^\d.]/g, "");
   const [whole = "", ...rest] = cleaned.split(".");
   if (rest.length === 0) return whole.slice(0, 2);
   return `${whole.slice(0, 2)}.${rest.join("").slice(0, 1)}`;
 }
 
-function wholeInput(value: string) {
+/** Pulse, respiratory rate, SpO2: whole numbers only. */
+export function wholeInput(value: string) {
   return value.replace(/\D/g, "").slice(0, 3);
 }
 
@@ -2507,6 +2525,7 @@ export function VitalShell({
   trend,
   lastLabel = "Last",
   className = "",
+  compact = false,
   children,
 }: {
   label: string;
@@ -2516,12 +2535,14 @@ export function VitalShell({
   trend: string | null;
   lastLabel?: string;
   className?: string;
+  /** Tighter padding for entry forms. */
+  compact?: boolean;
   children: ReactNode;
 }) {
   const tone = vitalTone(check.state);
   return (
-    <div className={`rounded-2xl border px-3 py-2.5 transition-colors focus-within:ring-2 focus-within:ring-blue/20 ${tone.card} ${className}`}>
-      <div className="flex min-h-6 items-center justify-between gap-2">
+    <div className={`border transition-colors focus-within:ring-2 focus-within:ring-blue/20 ${compact ? "rounded-xl px-2.5 py-2" : "rounded-2xl px-3 py-2.5"} ${tone.card} ${className}`}>
+      <div className={`flex items-center justify-between gap-2 ${compact ? "min-h-5" : "min-h-6"}`}>
         <span className="min-w-0 truncate text-[11px] font-bold uppercase tracking-wide text-muted-strong" title={label}>{label}</span>
         {check.state !== "empty" ? <span className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold ${tone.chip}`}>{check.label}</span> : null}
       </div>
@@ -2549,7 +2570,6 @@ function VitalInput({
   range,
   value,
   onChange,
-  placeholder,
   inputMode = "numeric",
   check,
   last,
@@ -2560,7 +2580,6 @@ function VitalInput({
   range: string;
   value: string;
   onChange: (value: string) => void;
-  placeholder: string;
   inputMode?: "numeric" | "decimal";
   check: VitalCheck;
   last: number | null;
@@ -2568,17 +2587,16 @@ function VitalInput({
 }) {
   const decimals = inputMode === "decimal" ? 1 : 0;
   return (
-    <VitalShell label={label} check={check} range={range} lastText={last == null ? null : `${last} ${unit}`} trend={trendText(numberOrNull(value), last, decimals)}>
+    <VitalShell compact label={label} check={check} range={range} lastText={last == null ? null : `${last} ${unit}`} trend={trendText(numberOrNull(value), last, decimals)}>
       <label className="mt-1 flex items-baseline gap-1.5">
         <span className="sr-only">{label}</span>
         <input
-          className="w-full min-w-0 bg-transparent text-2xl font-bold tracking-tight text-ink outline-none placeholder:font-semibold placeholder:text-muted-soft"
+          className="w-full min-w-0 bg-transparent text-lg font-bold tracking-tight text-ink outline-none"
           inputMode={inputMode}
           autoComplete="off"
           autoFocus={autoFocus}
           aria-invalid={check.state === "invalid"}
           value={value}
-          placeholder={placeholder}
           onChange={(event) => onChange(event.target.value)}
         />
         <span className="shrink-0 text-xs font-semibold text-muted-strong">{unit}</span>
@@ -2606,9 +2624,10 @@ function PressureInput({
 }) {
   const systolicRef = useRef<HTMLInputElement>(null);
   const diastolicRef = useRef<HTMLInputElement>(null);
-  const inputClass = "w-full min-w-0 bg-transparent text-2xl font-bold tracking-tight text-ink outline-none placeholder:font-semibold placeholder:text-muted-soft";
+  const inputClass = "w-full min-w-0 bg-transparent text-lg font-bold tracking-tight text-ink outline-none";
   return (
     <VitalShell
+      compact
       className={className}
       label="Blood pressure"
       check={check}
@@ -2625,14 +2644,13 @@ function PressureInput({
           aria-label="Systolic"
           aria-invalid={check.state === "invalid"}
           value={systolic}
-          placeholder="120"
           onChange={(event) => {
             const next = wholeInput(event.target.value);
             onSystolic(next);
             if (next.length === 3 || (next.length === 2 && !/^[12]/.test(next))) diastolicRef.current?.focus();
           }}
         />
-        <span className="text-xl font-bold text-muted">/</span>
+        <span className="text-base font-bold text-muted">/</span>
         <input
           ref={diastolicRef}
           className={inputClass}
@@ -2641,7 +2659,6 @@ function PressureInput({
           aria-label="Diastolic"
           aria-invalid={check.state === "invalid"}
           value={diastolic}
-          placeholder="80"
           onKeyDown={(event) => {
             if (event.key === "Backspace" && !diastolic) systolicRef.current?.focus();
           }}

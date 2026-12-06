@@ -295,7 +295,9 @@ function CareStatus({ status, phase }: { status?: VisitCareStatus; phase?: Inves
           ? "bg-panel text-blue"
           : status === "pending_payment" || status === "waiting_for_triage"
             ? "bg-warning-soft text-warning"
-            : "bg-panel text-blue";
+            : status === "triage_in_progress"
+              ? "bg-info-soft text-info"
+              : "bg-panel text-blue";
   return <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${tone}`}>{visitStatusText({ status, investigation_phase: phase })}</span>;
 }
 

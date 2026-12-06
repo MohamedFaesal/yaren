@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router";
 import { api, loadSession, saveSession, type DoctorCasePage, type RegistrarDashboard, type Session, type TriageQueueResult, type User } from "./api";
 import { canAct, canManageSettings, canSeeDoctorCases, canSeeMonitoringHistory, canSeeRegistrarDashboard } from "./access";
-import { RoleIcon, typeLabel } from "./pages/ui";
+import { BeatingHeart, RoleIcon, typeLabel } from "./pages/ui";
 import { ClinicFormPage } from "./pages/ClinicFormPage";
 import { ClinicsPage } from "./pages/ClinicsPage";
 import { ClinicViewPage } from "./pages/ClinicViewPage";
@@ -22,6 +22,7 @@ import { RoleFormPage } from "./pages/RoleFormPage";
 import { RoleViewPage } from "./pages/RoleViewPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { LoginPage } from "./pages/LoginPage";
+import { WelcomeIntro } from "./pages/WelcomeIntro";
 import { PatientsPage } from "./pages/PatientsPage";
 import { PatientFormPage } from "./pages/PatientFormPage";
 import { PatientViewPage } from "./pages/PatientViewPage";
@@ -54,6 +55,8 @@ export function App() {
   const navigate = useNavigate();
   const location = useLocation();
   const [session, setSession] = useState<Session | null>(() => loadSession());
+  /** The welcome intro plays once, right after signing in (not on reloads). */
+  const [welcome, setWelcome] = useState(false);
 
   useEffect(() => {
     if (session) saveSession(session);
@@ -83,6 +86,7 @@ export function App() {
   function signIn(next: Session) {
     saveSession(next);
     setSession(next);
+    setWelcome(true);
   }
 
   async function signOut() {
@@ -96,6 +100,7 @@ export function App() {
 
   return (
     <ActiveClinicProvider token={session.token}>
+      {welcome ? <WelcomeIntro name={session.user.name} onDone={() => setWelcome(false)} /> : null}
       <AppShell
         token={session.token}
         user={session.user}
@@ -249,7 +254,6 @@ function AppShell({
             <NavLink to="/" end className={navClass}><DashboardIcon />Dashboard</NavLink>
           </NavSection>
           <NavSection title="Care">
-            {canAct(user, "visit", "create") ? <NavLink to="/patients/register" className={navClass}><RegisterIcon />Register</NavLink> : null}
             {canSeeRegistrarDashboard(user) ? <RegistrarNavLink token={token} pathname={pathname} /> : null}
             {canAct(user, "triage", "view") ? <TriageNavLink token={token} pathname={pathname} /> : null}
             {canAct(user, "triage", "view") || canAct(user, "visit", "view") || user.role === "Lab Staff" ? (
@@ -553,7 +557,7 @@ function RegistrarNavLink({ token, pathname }: { token: string; pathname: string
       if (clinicId) params.set("clinic_id", clinicId);
       api<RegistrarDashboard>(`/api/registrar/dashboard?${params}`, {}, token)
         .then((data) => {
-          if (!cancelled) setActive(data.kpis.active_in_clinic);
+          if (!cancelled) setActive(data.kpis.waiting_for_triage ?? 0);
         })
         .catch(() => {
           if (!cancelled) setActive(0);
@@ -584,7 +588,7 @@ function RegistrarNavLink({ token, pathname }: { token: string; pathname: string
       {active > 0 ? (
         <span
           className="shrink-0 rounded-full bg-gold px-2 py-0.5 text-[11px] font-bold tabular-nums text-shell"
-          aria-label={`${active} in clinic`}
+          aria-label={`${active} waiting for triage`}
         >
           {active > 99 ? "99+" : active}
         </span>
@@ -596,6 +600,7 @@ function RegistrarNavLink({ token, pathname }: { token: string; pathname: string
 function DoctorCasesNavLink({ token, pathname }: { token: string; pathname: string }) {
   const { clinicId } = useActiveClinic();
   const [count, setCount] = useState(0);
+  const [unviewed, setUnviewed] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -604,10 +609,14 @@ function DoctorCasesNavLink({ token, pathname }: { token: string; pathname: stri
       if (clinicId) params.set("clinic_id", clinicId);
       api<DoctorCasePage>(`/api/doctor-cases?${params}`, {}, token)
         .then((data) => {
-          if (!cancelled) setCount(data.summary?.waiting ?? 0);
+          if (cancelled) return;
+          setCount(data.summary?.waiting ?? 0);
+          setUnviewed(data.summary?.unviewed_nurse_records ?? 0);
         })
         .catch(() => {
-          if (!cancelled) setCount(0);
+          if (cancelled) return;
+          setCount(0);
+          setUnviewed(0);
         });
     }
     load();
@@ -634,9 +643,19 @@ function DoctorCasesNavLink({ token, pathname }: { token: string; pathname: stri
             <ToDoctorIcon />
             <span className="leading-snug">Doctor Dashboard</span>
           </span>
+          {unviewed > 0 ? (
+            <span
+              className="nav-heart inline-flex shrink-0 items-center gap-1 rounded-full bg-danger px-1.5 py-0.5 text-[11px] font-bold tabular-nums text-white"
+              title={`${unviewed} new nurse record${unviewed === 1 ? "" : "s"} to review`}
+              aria-label={`${unviewed} new nurse record${unviewed === 1 ? "" : "s"} to review`}
+            >
+              <BeatingHeart className="h-3.5 w-3.5" ring={false} />
+              {unviewed > 99 ? "99+" : unviewed}
+            </span>
+          ) : null}
           {count > 0 ? (
             <span
-              className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${isActive ? "bg-white text-blue" : "bg-white/15 text-white"}`}
+              className="shrink-0 rounded-full bg-gold px-2 py-0.5 text-[11px] font-bold tabular-nums text-shell"
               aria-label={`${count} sent to a doctor`}
             >
               {count > 99 ? "99+" : count}
@@ -807,10 +826,6 @@ function TriageIcon() {
 
 function InvestigationsIcon() {
   return <Icon><path d="M9 3h6" /><path d="M10 3v6l-4 8a3 3 0 0 0 2.6 4.5h6.8A3 3 0 0 0 18 17l-4-8V3" /><path d="M9 14h6" /></Icon>;
-}
-
-function RegisterIcon() {
-  return <Icon><path d="M8 4h8a2 2 0 0 1 2 2v14l-3-2-3 2-3-2-3 2V6a2 2 0 0 1 2-2z" /><path d="M9 10h6" /><path d="M9 14h4" /></Icon>;
 }
 
 function RegistrarIcon() {

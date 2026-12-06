@@ -249,7 +249,9 @@ function VisitStatus({ status, phase }: { status?: VisitCareStatus; phase?: Inve
           ? "bg-panel text-blue"
           : status === "pending_payment" || status === "waiting_for_triage"
             ? "bg-warning-soft text-warning"
-            : "bg-panel text-blue";
+            : status === "triage_in_progress"
+              ? "bg-info-soft text-info"
+              : "bg-panel text-blue";
   return <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${tone}`}>{visitStatusText({ status, investigation_phase: phase })}</span>;
 }
 
@@ -595,6 +597,7 @@ function formatSpent(ms: number, open: boolean) {
 
 function isVisitStatus(status: string): status is VisitCareStatus {
   return status === "waiting_for_triage"
+    || status === "triage_in_progress"
     || status === "to_doctor"
     || status === "consultation_in_progress"
     || status === "seen"
@@ -733,6 +736,7 @@ function encounterCompleteBody(visit: PatientVisit) {
 function statusStep(status: VisitCareStatus, visit: PatientVisit): WorkflowStep {
   const copy: Record<VisitCareStatus, { title: string; body: string }> = {
     waiting_for_triage: { title: "Waiting for triage", body: "The visit is registered and waits for a nurse to complete triage." },
+    triage_in_progress: { title: "Triage in Progress", body: "A nurse has started triage and is assessing the patient." },
     to_doctor: { title: "Waiting for doctor", body: "Triage is complete and the visit is sent to the assigned doctor." },
     consultation_in_progress: { title: "Consultation In Progress", body: "The doctor has started the consultation." },
     seen: { title: "Seen by the doctor", body: "The doctor has finished the clinical encounter." },
@@ -762,13 +766,18 @@ function careSteps(visit: PatientVisit, investigations: VisitInvestigation[], no
       body: "The visit is registered and waits for a nurse to complete triage.",
     },
     {
+      status: "triage_in_progress",
+      title: "Triage in Progress",
+      body: "A nurse has started triage and is assessing the patient.",
+    },
+    {
       status: "to_doctor",
       title: "Waiting for doctor",
       body: "Triage is complete and the visit is sent to the assigned doctor.",
     },
   ];
   if (visit.status === "patient_left") {
-    return [shared[0], { status: "patient_left", title: "Patient Left", body: "The patient left before being sent to the doctor." }];
+    return [shared[0], shared[1], { status: "patient_left", title: "Patient Left", body: "The patient left before being sent to the doctor." }];
   }
   if (visit.status === "consultation_in_progress") {
     return [...shared, { status: "consultation_in_progress", title: "Consultation In Progress", body: "The doctor has started the consultation." }];

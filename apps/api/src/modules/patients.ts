@@ -21,7 +21,7 @@ import { investigationPhaseSql } from "../investigation-helpers.js";
 import { fileUrl, removeUpload, saveVisitDocument } from "../uploads.js";
 
 const genders = ["male", "female"] as const;
-const visitStatuses = ["waiting_for_triage", "to_doctor", "consultation_in_progress", "seen", "waiting_for_investigation", "under_nursing_care", "encounter_complete", "referred", "pending_payment", "patient_left"] as const;
+const visitStatuses = ["waiting_for_triage", "triage_in_progress", "to_doctor", "consultation_in_progress", "seen", "waiting_for_investigation", "under_nursing_care", "encounter_complete", "referred", "pending_payment", "patient_left"] as const;
 const visitTypes = ["new", "follow-up"] as const;
 const visitSorts = ["created_at", "updated_at"] as const;
 const contactMethods = ["phone", "email", "whatsapp"] as const;
@@ -715,6 +715,53 @@ export function registerPatients(app: FastifyInstance, pool: pg.Pool) {
     return next;
   });
 
+  /** The registrar records that the patient has left the clinic, at any point of the visit. */
+  app.post("/api/patients/:patientId/visits/:id/left", { preHandler: authenticate }, async (request) => {
+    const { patientId, id } = request.params as { patientId: string; id: string };
+    const visit = await findVisit(pool, patientId, id);
+    if (!visit) throw new ApplicationError(404, "not_found", "Visit was not found");
+    await assertCan(pool, request, {
+      resource: "visit",
+      action: "update",
+      ownerId: visit.patient_added_by,
+      clinicId: visit.clinic_id,
+    });
+    if (visit.status === "patient_left") {
+      throw new ApplicationError(422, "invalid_status", "This patient is already marked as left");
+    }
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const moved = await client.query(
+        `UPDATE patient_visits
+         SET status = 'patient_left', status_changed_at = now(), updated_at = now()
+         WHERE id = $1 AND patient_id = $2 AND deleted_at IS NULL AND status = $3`,
+        [id, patientId, visit.status],
+      );
+      if (!moved.rowCount) throw new ApplicationError(409, "conflict", "The visit changed meanwhile. Refresh and try again.");
+      await client.query(
+        `INSERT INTO patient_visit_status_history (visit_id, from_status, to_status, changed_by, note)
+         VALUES ($1, $2, 'patient_left', $3, 'Marked as left from the Registrar Dashboard')`,
+        [id, visit.status, request.user.sub],
+      );
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+    noteActivity(request, {
+      entity: "patient",
+      entityId: patientId,
+      summary: `Recorded that ${visit.patient_name} left the clinic`,
+      changes: [changed("Status", visit.status.replaceAll("_", " "), "Patient Left")].filter((item) => item !== null),
+    });
+    const next = await findVisit(pool, patientId, id);
+    if (!next) throw new ApplicationError(404, "not_found", "Visit was not found");
+    return next;
+  });
+
   app.delete("/api/patients/:patientId/visits/:id", { preHandler: authenticate }, async (request, reply) => {
     const { patientId, id } = request.params as { patientId: string; id: string };
     const visit = await findVisit(pool, patientId, id);
@@ -1324,6 +1371,8 @@ function emptyRegistrarDashboard(from: string, to: string) {
       referred: 0,
       left_encounter_complete: 0,
       left_encounter_incomplete: 0,
+      /** Visits still waiting for a nurse to start triage (drives the sidebar badge). */
+      waiting_for_triage: 0,
     },
     flow: registrarFlowStages.map((stage) => ({ stage, count: 0 })),
     queue: [],
@@ -1333,7 +1382,7 @@ function emptyRegistrarDashboard(from: string, to: string) {
 }
 
 function registrarFlowStage(status: string, phase: string | null) {
-  if (status === "waiting_for_triage") return "waiting_for_triage";
+  if (status === "waiting_for_triage" || status === "triage_in_progress") return "waiting_for_triage";
   if (status === "to_doctor") return "to_doctor";
   if (status === "consultation_in_progress" || status === "seen") return "with_the_doctor";
   if (status === "waiting_for_investigation") {
@@ -1382,6 +1431,7 @@ function presentRegistrarDashboard(from: string, to: string, rows: RegistrarDash
     service_name: string | null;
     service_code: string | null;
     stage: string;
+    status: string;
     created_at: string;
     stage_since: string | null;
     hotel_room_no: string | null;
@@ -1426,6 +1476,7 @@ function presentRegistrarDashboard(from: string, to: string, rows: RegistrarDash
     if (left && clinicallyComplete) kpis.left_encounter_complete += 1;
     else if (left) kpis.left_encounter_incomplete += 1;
     else kpis.active_in_clinic += 1;
+    if (row.status === "waiting_for_triage") kpis.waiting_for_triage += 1;
     if (clinicallyComplete) kpis.encounter_complete += 1;
     if (referred) kpis.referred += 1;
 
@@ -1463,6 +1514,7 @@ function presentRegistrarDashboard(from: string, to: string, rows: RegistrarDash
         service_name: row.professional_service_name,
         service_code: row.professional_service_code,
         stage: flow,
+        status: row.status,
         created_at: createdAt,
         stage_since: isoTimestamp(row.status_changed_at),
         hotel_room_no: row.hotel_room_no,

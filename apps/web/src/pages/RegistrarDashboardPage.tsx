@@ -11,7 +11,8 @@ import {
 } from "../api";
 import { canAct } from "../access";
 import { useActiveClinic } from "../ClinicWorkspace";
-import { Page, StatCard, StatGrid, field, label, messageOf, primary, secondary, th } from "./ui";
+import { ConfirmDialog, Page, StatCard, StatGrid, field, label, messageOf, primary, secondary, th } from "./ui";
+import { useToast } from "../toast";
 import { VisitRecordWindow } from "./VisitRecordWindow";
 
 const flowStages = [
@@ -78,6 +79,8 @@ const emptyDashboard: RegistrarDashboard = {
 
 /** Table header cell: the shared style, with tighter padding so both tables fit side by side. */
 const tableHead = `${th.replace(/\bpx-\S+/g, "")} px-3 whitespace-nowrap`;
+/** Tighter header cells for the live queue, which carries two row actions. */
+const tableHeadTight = `${th.replace(/\bpx-\S+/g, "")} px-2.5 whitespace-nowrap`;
 
 /** "" = all, "group:<id>" = a queue chip, "stage:<stage>" = a Patient Flow step. */
 type QueueFilter = string;
@@ -99,6 +102,33 @@ export function RegistrarDashboardPage({ token, actor }: { token: string; actor:
   const requestId = useRef(0);
   const canOpenVisit = canAct(actor, "visit", "view");
   const canRegister = canAct(actor, "visit", "create");
+  const canMarkLeft = canAct(actor, "visit", "update");
+  const toast = useToast();
+  const [leftTarget, setLeftTarget] = useState<{ patientId: string; visitId: string; name: string } | null>(null);
+  const [leftPending, setLeftPending] = useState(false);
+  const [leftError, setLeftError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  async function confirmLeft() {
+    if (!leftTarget) return;
+    setLeftPending(true);
+    setLeftError(null);
+    try {
+      await api(`/api/patients/${leftTarget.patientId}/visits/${leftTarget.visitId}/left`, { method: "POST" }, token);
+      toast.success(`${leftTarget.name} is marked as left`);
+      setLeftTarget(null);
+      setReloadKey((value) => value + 1);
+    } catch (caught) {
+      setLeftError(messageOf(caught));
+    } finally {
+      setLeftPending(false);
+    }
+  }
+
+  function askLeft(row: { patient_id: string; id: string; patient_name: string }) {
+    setLeftError(null);
+    setLeftTarget({ patientId: row.patient_id, visitId: row.id, name: row.patient_name });
+  }
 
   useEffect(() => {
     if (query === search) return;
@@ -128,7 +158,7 @@ export function RegistrarDashboardPage({ token, actor }: { token: string; actor:
       .finally(() => {
         if (id === requestId.current) setLoading(false);
       });
-  }, [token, from, to, search, clinicId]);
+  }, [token, from, to, search, clinicId, reloadKey]);
 
   const kpis = board.kpis;
   const today = localCalendarDay();
@@ -305,25 +335,32 @@ export function RegistrarDashboardPage({ token, actor }: { token: string; actor:
                 <table className="w-full text-sm">
                   <thead className="bg-surface-2">
                     <tr>
-                      <th className={tableHead}>Patient</th>
-                      <th className={tableHead}>Visit Type</th>
-                      <th className={tableHead}>Current Stage</th>
-                      <th className={tableHead}>Elapsed Time</th>
-                      <th className={tableHead}>Assigned To</th>
-                      {canOpenVisit ? <th className={`${tableHead} text-right`}>Actions</th> : null}
+                      <th className={tableHeadTight}>Patient</th>
+                      <th className={tableHeadTight}>Visit Type</th>
+                      <th className={tableHeadTight}>Current Stage</th>
+                      <th className={tableHeadTight}>Elapsed Time</th>
+                      <th className={tableHeadTight}>Assigned To</th>
+                      {canOpenVisit || canMarkLeft ? <th className={`${tableHeadTight} text-right`}>Actions</th> : null}
                     </tr>
                   </thead>
                   <tbody>
                     {queue.map((row) => (
                       <tr key={row.id} className={`border-t border-line-soft ${canOpenVisit ? "cursor-pointer hover:bg-surface-2" : ""}`} onClick={open(row.visit_number)}>
-                        <td className="px-3 py-2.5">
+                        <td className="px-2.5 py-2.5">
                           <PatientCell name={row.patient_name} gender={row.patient_gender} age={row.patient_age} extra={row.hotel_room_no ? `Room ${row.hotel_room_no}` : null} />
                         </td>
-                        <td className="px-3 py-2.5"><VisitTypeBadge type={row.visit_type} service={row.service_name} code={row.service_code} /></td>
-                        <td className="px-3 py-2.5"><StageChip stage={row.stage} /></td>
-                        <td className="px-3 py-2.5"><ElapsedTimer from={row.created_at} now={now} /></td>
-                        <td className="max-w-40 truncate whitespace-nowrap px-3 py-2.5 text-sm text-ink" title={row.assigned_doctor_name ?? undefined}>{row.assigned_doctor_name ?? <span className="text-muted">—</span>}</td>
-                        {canOpenVisit ? <td className="px-3 py-2.5 text-right"><ViewButton label={`View ${row.patient_name}`} /></td> : null}
+                        <td className="px-2.5 py-2.5"><VisitTypeBadge type={row.visit_type} service={row.service_name} code={row.service_code} /></td>
+                        <td className="px-2.5 py-2.5"><StageChip stage={row.stage} status={row.status} /></td>
+                        <td className="px-2.5 py-2.5"><ElapsedTimer from={row.created_at} now={now} /></td>
+                        <td className="max-w-28 truncate whitespace-nowrap px-2.5 py-2.5 text-sm text-ink" title={row.assigned_doctor_name ?? undefined}>{row.assigned_doctor_name ?? <span className="text-muted">—</span>}</td>
+                        {canOpenVisit || canMarkLeft ? (
+                          <td className="w-px whitespace-nowrap py-2.5 pl-2 pr-3 text-right">
+                            <span className="inline-flex items-center gap-1">
+                              {canMarkLeft ? <LeftButton compact onClick={() => askLeft(row)} /> : null}
+                              {canOpenVisit ? <ViewButton label={`View ${row.patient_name}`} /> : null}
+                            </span>
+                          </td>
+                        ) : null}
                       </tr>
                     ))}
                   </tbody>
@@ -338,11 +375,12 @@ export function RegistrarDashboardPage({ token, actor }: { token: string; actor:
                         <ElapsedTimer from={row.created_at} now={now} />
                       </div>
                       <div className="mt-2 flex flex-wrap items-center gap-2 pl-11 text-xs text-muted-strong">
-                        <StageChip stage={row.stage} />
+                        <StageChip stage={row.stage} status={row.status} />
                         <VisitTypeBadge type={row.visit_type} service={row.service_name} code={row.service_code} />
                         {row.assigned_doctor_name ? <span>{row.assigned_doctor_name}</span> : null}
                       </div>
                     </RowButton>
+                    {canMarkLeft ? <div className="px-4 pb-3 pl-15"><LeftButton onClick={() => askLeft(row)} /></div> : null}
                   </li>
                 ))}
               </ul>
@@ -374,7 +412,7 @@ export function RegistrarDashboardPage({ token, actor }: { token: string; actor:
                       <th className={tableHead}>Completion</th>
                       <th className={tableHead}>Total Duration</th>
                       <th className={tableHead}>Outcome</th>
-                      {canOpenVisit ? <th className={`${tableHead} text-right`}>Actions</th> : null}
+                      {canOpenVisit || canMarkLeft ? <th className={`${tableHead} text-right`}>Actions</th> : null}
                     </tr>
                   </thead>
                   <tbody>
@@ -387,7 +425,14 @@ export function RegistrarDashboardPage({ token, actor }: { token: string; actor:
                         <td className="whitespace-nowrap px-3 py-2.5 text-sm text-ink">{row.completed_at ? timeOrDate(row.completed_at, singleDay) : "—"}</td>
                         <td className="px-3 py-2.5"><DurationChip start={row.registered_at} end={row.completed_at} /></td>
                         <td className="px-3 py-2.5"><OutcomeBadge outcome={row.outcome} hospital={row.referred_hospital_name} /></td>
-                        {canOpenVisit ? <td className="px-3 py-2.5 text-right"><ViewButton label={`View ${row.patient_name}`} /></td> : null}
+                        {canOpenVisit || canMarkLeft ? (
+                          <td className="w-px whitespace-nowrap py-2.5 pl-2 pr-3 text-right">
+                            <span className="inline-flex items-center gap-1.5">
+                              {canMarkLeft ? <LeftButton compact onClick={() => askLeft(row)} /> : null}
+                              {canOpenVisit ? <ViewButton label={`View ${row.patient_name}`} /> : null}
+                            </span>
+                          </td>
+                        ) : null}
                       </tr>
                     ))}
                   </tbody>
@@ -406,6 +451,7 @@ export function RegistrarDashboardPage({ token, actor }: { token: string; actor:
                         <DurationChip start={row.registered_at} end={row.completed_at} />
                       </div>
                     </RowButton>
+                    {canMarkLeft ? <div className="px-4 pb-3 pl-15"><LeftButton onClick={() => askLeft(row)} /></div> : null}
                   </li>
                 ))}
               </ul>
@@ -415,6 +461,20 @@ export function RegistrarDashboardPage({ token, actor }: { token: string; actor:
       </div>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={leftTarget !== null}
+        eyebrow="Confirm"
+        title={leftTarget ? `Mark ${leftTarget.name} as left?` : ""}
+        body="The visit moves to Patient Left and leaves the live queue. This is recorded in the visit history."
+        confirmLabel="Patient Left"
+        cancelLabel="Cancel"
+        pendingLabel="Saving"
+        pending={leftPending}
+        error={leftError}
+        onCancel={() => setLeftTarget(null)}
+        onConfirm={() => void confirmLeft()}
+      />
 
       {leftView ? (
         <LeftPatientsDialog
@@ -587,12 +647,19 @@ function PatientCell({ name, gender, age, extra, compact }: { name: string; gend
   );
 }
 
-function StageChip({ stage }: { stage: string }) {
+/** Statuses whose own label is shown in the queue instead of the broader flow stage. */
+const preciseStatusLabels: Record<string, string> = {
+  consultation_in_progress: "Consultation In Progress",
+  triage_in_progress: "Triage in Progress",
+};
+
+function StageChip({ stage, status }: { stage: string; status?: string }) {
   const look = stageLook[stage] ?? fallbackLook;
+  const label = (status && preciseStatusLabels[status]) || flowLabel(stage);
   return (
     <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${look.chip}`}>
       <span className="[&_svg]:h-3.5 [&_svg]:w-3.5">{look.icon}</span>
-      {flowLabel(stage)}
+      {label}
     </span>
   );
 }
@@ -615,6 +682,29 @@ function DurationChip({ start, end }: { start: string; end: string | null }) {
       <span className="[&_svg]:h-3.5 [&_svg]:w-3.5"><ClockGlyph /></span>
       {clockBetween(start, end)}
     </span>
+  );
+}
+
+/** Marks the visit as Patient Left; stops the click from opening the visit row. Icon-only in tables. */
+function LeftButton({ onClick, compact = false }: { onClick: () => void; compact?: boolean }) {
+  return (
+    <button
+      type="button"
+      className={`inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-danger-line bg-surface text-xs font-semibold text-danger transition hover:bg-danger-soft ${compact ? "w-8" : "px-2.5"}`}
+      title="Patient Left"
+      aria-label="Patient Left"
+      onClick={(event) => {
+        event.stopPropagation();
+        onClick();
+      }}
+    >
+      <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+        <path d="M11 3.5H5.5v13H11" />
+        <path d="M8.5 10h8" />
+        <path d="M13.5 7l3 3-3 3" />
+      </svg>
+      {compact ? null : "Patient Left"}
+    </button>
   );
 }
 

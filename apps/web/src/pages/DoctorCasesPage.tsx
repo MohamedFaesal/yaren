@@ -5,7 +5,7 @@ import { api, investigationPhaseLabel, investigationStatusClass, investigationSt
 import { canAct } from "../access";
 import { useActiveClinic } from "../ClinicWorkspace";
 import { useToast } from "../toast";
-import { ConfirmDialog, Page, StatCard, StatGrid, field, messageOf, primary, secondary, th } from "./ui";
+import { BeatingHeart, ConfirmDialog, Page, StatCard, StatGrid, field, messageOf, primary, secondary, th } from "./ui";
 import { emptyOrder, emptyProcedure, MedicationOrderDialog, ProcedureOrderDialog, reconcileProcedures, standaloneProcedures } from "./EncounterPage";
 import { ReferralFields } from "./ReferralFields";
 import { assessPressure, assessVital, AutomaticAssessment, DoctorReadingAssessment, parsePressure, PriorityChip, ReadingTimeline, trendText, VitalShell, type VitalCheck } from "./NurseDashboardPanels";
@@ -211,6 +211,9 @@ export function DoctorCasesPage({ token, actor }: { token: string; actor: User }
     if (search) params.set("q", search);
     if (focus) params.set("focus", focus);
     if (clinicId) params.set("clinic_id", clinicId);
+    const midnight = new Date();
+    midnight.setHours(0, 0, 0, 0);
+    params.set("today_from", midnight.toISOString());
     setLoading(true);
     setError(null);
     api<DoctorCasePage>(`/api/doctor-cases?${params}`, {}, token)
@@ -297,8 +300,10 @@ export function DoctorCasesPage({ token, actor }: { token: string; actor: User }
       });
   }, [token, activeTab, clinicId, investigationPageNumber, investigationSearch, investigationStatus, refreshKey]);
 
-  const nursePatients = groupNurseRecords(result.monitoring ?? [], result.monitoring_visits ?? []);
-  const underObservation = nursePatients.filter((item) => item.monitoringStatus === "in_progress").length;
+  const allNursePatients = groupNurseRecords(result.monitoring ?? [], result.monitoring_visits ?? []);
+  // The tab lists only patients still being monitored, or whose encounter has not ended yet.
+  const nursePatients = allNursePatients.filter((item) => item.monitoringStatus === "in_progress" || !encounterEnded(item.visitStatus));
+  const underObservation = summary.under_observation ?? nursePatients.filter((item) => item.monitoringStatus === "in_progress").length;
   const attentionItems = result.attention ?? [];
   const needsAttention = summary.needs_attention || attentionItems.length;
   const queueTotal = summary.waiting + summary.consultation_in_progress + summary.waiting_for_investigation + summary.closed;
@@ -333,7 +338,7 @@ export function DoctorCasesPage({ token, actor }: { token: string; actor: User }
   }
 
   function openAttentionMonitoring(visitId: string) {
-    const patient = nursePatients.find((item) => item.visitId === visitId) ?? null;
+    const patient = allNursePatients.find((item) => item.visitId === visitId) ?? null;
     if (!patient) {
       setSelectedId(visitId);
       return;
@@ -352,6 +357,22 @@ export function DoctorCasesPage({ token, actor }: { token: string; actor: User }
       crumbs={[{ label: "Care" }, { label: "Doctor Dashboard" }]}
     >
       {error ? <p className="mb-4 text-sm text-danger">{error}</p> : null}
+      {unviewedNurseRecords > 0 ? (
+        <div className="ui-rise mb-4 flex flex-col gap-3 rounded-2xl border border-danger-line bg-danger-soft px-4 py-3 sm:flex-row sm:items-center" role="alert">
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-danger text-white">
+            <BeatingHeart className="h-6 w-6" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="font-bold text-danger">
+              New nurse record{unviewedNurseRecords === 1 ? "" : "s"} for {unviewedNurseRecords} patient{unviewedNurseRecords === 1 ? "" : "s"}
+            </p>
+            <p className="text-sm text-danger-strong">Nursing sent new monitoring readings for you to review.</p>
+          </div>
+          <button type="button" className={`${primary} h-10 shrink-0 bg-danger hover:bg-danger-strong`} onClick={() => chooseTab("monitoring")}>
+            Review now
+          </button>
+        </div>
+      ) : null}
       <div className="mb-5">
         <StatGrid>
           <StatCard value={summary.today} title="Patients Today" subtitle="(Sent from triage today)" icon="people" tone="blue" loading={loading && !result.summary} active={focus === "today"} actionTitle="Show these patients" onClick={() => chooseFocus("today")} />
@@ -975,6 +996,11 @@ function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[character] ?? character));
 }
 
+/** The encounter has ended: completed, referred, or the patient left. */
+function encounterEnded(status: VisitCareStatus) {
+  return status === "encounter_complete" || status === "referred" || status === "patient_left";
+}
+
 function closedCase(status: VisitCareStatus) {
   return status === "waiting_for_investigation" || status === "under_nursing_care" || status === "encounter_complete" || status === "referred";
 }
@@ -1046,6 +1072,8 @@ function QueueStatus({ status, monitoring, phase }: { status: VisitCareStatus; m
                     ? "bg-danger-soft text-danger"
                     : item === "waiting_for_triage"
                       ? "bg-surface-3 text-muted-strong"
+                      : item === "triage_in_progress"
+                        ? "bg-info-soft text-info"
                       : item === "consultation_in_progress"
                         ? "bg-warning-soft text-warning"
                         : item === "to_doctor"
@@ -1277,6 +1305,7 @@ type NursePatientRecord = {
   hotelRoomNo: string | null;
   hotelName: string | null;
   monitoringStatus: MonitoringStatus;
+  visitStatus: VisitCareStatus;
   monitoringStartedAt: string | null;
   chiefComplaint: string | null;
   /** Latest reading's priority, or the encounter's priority before the first reading. */
@@ -1305,6 +1334,7 @@ function groupNurseRecords(records: DoctorMonitoringRecord[], awaitingFirstReadi
       hotelRoomNo: latest.hotel_room_no,
       hotelName: latest.hotel_name ?? null,
       monitoringStatus: latest.monitoring_status,
+      visitStatus: latest.visit_status,
       monitoringStartedAt: latest.monitoring_started_at ?? null,
       chiefComplaint: latest.chief_complaint ?? null,
       priority: latest.case_priority ?? null,
@@ -1323,6 +1353,7 @@ function groupNurseRecords(records: DoctorMonitoringRecord[], awaitingFirstReadi
         hotelRoomNo: visit.hotel_room_no,
         hotelName: visit.hotel_name,
         monitoringStatus: visit.monitoring_status,
+        visitStatus: visit.visit_status,
         monitoringStartedAt: visit.monitoring_started_at,
         chiefComplaint: visit.chief_complaint,
         priority: visit.case_priority,

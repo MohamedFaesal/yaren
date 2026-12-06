@@ -31,6 +31,8 @@ import {
   SampleCollectionCard,
   SendToLabDialog,
   TestsOrderedModal,
+  decimalInput,
+  wholeInput,
 } from "./NurseDashboardPanels";
 import { ConfirmDialog, danger, field, formatWhen, label, messageOf, primary, secondary } from "./ui";
 
@@ -145,7 +147,7 @@ export function TriagePage({ token, actor }: { token: string; actor: User }) {
   const requestId = useRef(0);
   const selected = detail?.visit ?? null;
   const canEdit = canAct(actor, "triage", "update", selected ? { ownerId: selected.patient_added_by, clinicId: selected.clinic_id } : undefined);
-  const readonly = !canEdit || selected?.status !== "waiting_for_triage";
+  const readonly = !canEdit || !isTriageOpen(selected?.status);
   const pages = Math.max(1, Math.ceil(queue.total / pageSize));
   const start = queue.total === 0 ? 0 : (queue.page - 1) * pageSize + 1;
   const end = Math.min(queue.page * pageSize, queue.total);
@@ -225,7 +227,14 @@ export function TriagePage({ token, actor }: { token: string; actor: User }) {
     let cancelled = false;
     setDetailLoading(true);
     api<TriageDetail>(`/api/patients/${patientId}/visits/${visitId}/triage`, {}, token)
-      .then((data) => {
+      .then(async (loaded) => {
+        // Opening the form of a waiting patient starts triage: the visit moves to "Triage in Progress".
+        const canStart = loaded.visit.status === "waiting_for_triage"
+          && canAct(actor, "triage", "update", { ownerId: loaded.visit.patient_added_by, clinicId: loaded.visit.clinic_id });
+        const data = canStart
+          ? await api<TriageDetail>(`/api/patients/${patientId}/visits/${visitId}/triage/start`, { method: "POST" }, token)
+          : loaded;
+        if (canStart) void refreshQueue().catch(() => undefined);
         if (cancelled) return;
         setDetail(data);
         setForm(formFromTriage(data));
@@ -421,8 +430,8 @@ export function TriagePage({ token, actor }: { token: string; actor: User }) {
       .catch(() => {
         if (!cancelled) {
           setNurseSummary({
-            waiting_for_triage: queue.summary.waiting_for_triage,
-            triage_in_progress: 0,
+            waiting_for_triage: queue.summary.waiting_for_triage - (queue.summary.triage_in_progress ?? 0),
+            triage_in_progress: queue.summary.triage_in_progress ?? 0,
             to_doctor: queue.summary.to_doctor,
             under_nursing_care: 0,
             samples_to_collect: sampleItems.length,
@@ -639,12 +648,12 @@ export function TriagePage({ token, actor }: { token: string; actor: User }) {
                 <div className="space-y-2 md:hidden">
                   {queue.items.map((item) => {
                     const active = selectedKey === itemKey(item);
-                    const triageDone = item.status !== "waiting_for_triage" && item.triage_completed_at;
+                    const triageDone = !isTriageOpen(item.status) && item.triage_completed_at;
                     const elapsed = triageDone
                       ? Math.max(0, new Date(item.triage_completed_at!).getTime() - new Date(item.created_at).getTime())
                       : Math.max(0, now - new Date(item.created_at).getTime());
-                    const waiting = item.status === "waiting_for_triage" && !item.triage_id;
-                    const actionLabel = triageDone ? "View" : waiting ? "Start triage" : "Continue";
+                    const waiting = item.status === "waiting_for_triage";
+                    const actionLabel = triageDone ? "View" : item.status === "triage_in_progress" ? "Resume triage" : waiting ? "Start triage" : "Continue";
                     const overdue = elapsed >= waitMinutes(waitSettings, item.clinic_id, "triage") * 60_000;
                     return (
                       <article
@@ -688,12 +697,12 @@ export function TriagePage({ token, actor }: { token: string; actor: User }) {
                   <div className="space-y-2">
                     {queue.items.map((item) => {
                       const active = selectedKey === itemKey(item);
-                      const triageDone = item.status !== "waiting_for_triage" && item.triage_completed_at;
+                      const triageDone = !isTriageOpen(item.status) && item.triage_completed_at;
                       const elapsed = triageDone
                         ? Math.max(0, new Date(item.triage_completed_at!).getTime() - new Date(item.created_at).getTime())
                         : Math.max(0, now - new Date(item.created_at).getTime());
-                      const waiting = item.status === "waiting_for_triage" && !item.triage_id;
-                      const actionLabel = triageDone ? "View" : waiting ? "Start triage" : "Continue";
+                      const waiting = item.status === "waiting_for_triage";
+                      const actionLabel = triageDone ? "View" : item.status === "triage_in_progress" ? "Resume triage" : waiting ? "Start triage" : "Continue";
                       return (
                         <div
                           key={item.id}
@@ -904,11 +913,11 @@ export function TriagePage({ token, actor }: { token: string; actor: User }) {
 
                   <Group title="Vital signs" hint="Abnormal values turn red.">
                     <div className="grid gap-3 sm:grid-cols-2">
-                      <VitalField label="Temperature" unit="°C" icon={<TempIcon />} value={form.temperature_c} disabled={readonly} required alert={form.temperature_c !== "" && Number(form.temperature_c) >= 38} onChange={(value) => setForm((current) => ({ ...current, temperature_c: value }))} />
-                      <VitalField label="Pulse" unit="/min" icon={<PulseIcon />} value={form.pulse} disabled={readonly} required alert={form.pulse !== "" && Number(form.pulse) >= 100} onChange={(value) => setForm((current) => ({ ...current, pulse: value }))} />
-                      <VitalField label="Respiratory rate" unit="/min" icon={<LungsIcon />} value={form.respiratory_rate} disabled={readonly} required alert={form.respiratory_rate !== "" && Number(form.respiratory_rate) >= 22} onChange={(value) => setForm((current) => ({ ...current, respiratory_rate: value }))} />
+                      <VitalField label="Temperature" unit="°C" icon={<TempIcon />} value={form.temperature_c} disabled={readonly} required format={decimalInput} placeholder="36.8" alert={form.temperature_c !== "" && Number(form.temperature_c) >= 38} onChange={(value) => setForm((current) => ({ ...current, temperature_c: value }))} />
+                      <VitalField label="Pulse" unit="/min" icon={<PulseIcon />} value={form.pulse} disabled={readonly} required inputMode="numeric" format={wholeInput} alert={form.pulse !== "" && Number(form.pulse) >= 100} onChange={(value) => setForm((current) => ({ ...current, pulse: value }))} />
+                      <VitalField label="Respiratory rate" unit="/min" icon={<LungsIcon />} value={form.respiratory_rate} disabled={readonly} required inputMode="numeric" format={wholeInput} alert={form.respiratory_rate !== "" && Number(form.respiratory_rate) >= 22} onChange={(value) => setForm((current) => ({ ...current, respiratory_rate: value }))} />
                       <VitalField label="Blood pressure" unit="mmHg" icon={<PulseIcon />} value={form.blood_pressure} disabled={readonly} required inputMode="numeric" placeholder="120/80" format={formatBloodPressure} onChange={(value) => setForm((current) => ({ ...current, blood_pressure: value }))} />
-                      <VitalField label="SpO2" unit="%" icon={<OxygenIcon />} value={form.spo2} disabled={readonly} required alert={form.spo2 !== "" && Number(form.spo2) < 94} onChange={(value) => setForm((current) => ({ ...current, spo2: value }))} />
+                      <VitalField label="SpO2" unit="%" icon={<OxygenIcon />} value={form.spo2} disabled={readonly} required inputMode="numeric" format={wholeInput} alert={form.spo2 !== "" && Number(form.spo2) < 94} onChange={(value) => setForm((current) => ({ ...current, spo2: value }))} />
                     </div>
                   </Group>
 
@@ -1078,14 +1087,14 @@ export function TriagePage({ token, actor }: { token: string; actor: User }) {
                       <select
                         className={field}
                         value={form.assigned_doctor_id}
-                        disabled={!canEdit || (selected != null && selected.status !== "waiting_for_triage" && selected.status !== "to_doctor")}
+                        disabled={!canEdit || (selected != null && !isTriageOpen(selected.status) && selected.status !== "to_doctor")}
                         onChange={(event) => setForm((current) => ({ ...current, assigned_doctor_id: event.target.value }))}
                       >
                         {doctorOptions.map((option) => (
                           <option key={option.value || "empty"} value={option.value}>{option.label}</option>
                         ))}
                       </select>
-                      {selected?.status === "waiting_for_triage" ? (
+                      {isTriageOpen(selected?.status) ? (
                         <p className="mt-2 text-xs text-muted">Required before sending to the doctor. Optional if the patient left.</p>
                       ) : null}
                     {doctors.length === 0 ? (
@@ -1478,20 +1487,27 @@ function titleCase(value: string) {
   return value.slice(0, 1).toUpperCase() + value.slice(1);
 }
 
+/** The triage form stays editable while the visit is waiting for triage or in triage. */
+function isTriageOpen(status?: VisitCareStatus | null) {
+  return status === "waiting_for_triage" || status === "triage_in_progress";
+}
+
 function statusLabel(status: VisitCareStatus) {
   if (status === "waiting_for_triage") return "Waiting for Triage";
+  if (status === "triage_in_progress") return "Triage in Progress";
   if (status === "waiting_for_investigation") return "Waiting for investigation";
   return "Waiting for doctor";
 }
 
 function StatusBadge({ status, compact = false }: { status: VisitCareStatus; compact?: boolean }) {
   const waiting = status === "waiting_for_triage";
+  const inTriage = status === "triage_in_progress";
   const investigation = status === "waiting_for_investigation";
-  const tone = waiting ? "bg-warning-soft text-warning" : "bg-panel text-blue";
-  const compactLabel = waiting ? "Waiting for Triage" : investigation ? "Waiting for investigation" : "Waiting for doctor";
+  const tone = waiting ? "bg-warning-soft text-warning" : inTriage ? "bg-info-soft text-info" : "bg-panel text-blue";
+  const compactLabel = statusLabel(status);
   return (
     <span className={`inline-flex w-max shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold leading-none ${tone}`}>
-      {waiting || investigation ? <WaitingIcon /> : <DoctorIcon />}
+      {waiting || inTriage || investigation ? <WaitingIcon /> : <DoctorIcon />}
       {compact ? compactLabel : statusLabel(status)}
     </span>
   );
