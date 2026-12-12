@@ -24,7 +24,7 @@ export type User = {
 
 export type ActionGrant = { level: "all" | "own" | "none"; allClinics: boolean; clinicIds: string[] };
 export type ResourceGrants = Record<"view" | "create" | "update" | "delete", ActionGrant>;
-export type Access = { bypass: boolean } & Record<"user" | "hotel" | "hospital" | "lab" | "invoice" | "payment" | "finance" | "clinic" | "patient" | "visit" | "triage" | "activity" | "role", ResourceGrants>;
+export type Access = { bypass: boolean } & Record<"user" | "hotel" | "hospital" | "lab" | "invoice" | "payment" | "finance" | "statistics" | "clinic" | "patient" | "visit" | "triage" | "activity" | "role", ResourceGrants>;
 
 export type Permission = { id: string; resource: string; action: string; ownership: string; clinic_scoped: boolean; description: string };
 export type AccessRole = {
@@ -390,6 +390,9 @@ export type PatientVisit = {
   patient_name?: string;
   patient_mrn?: string;
   visit_number?: string;
+  appointment_number?: string | null;
+  scheduled_at?: string | null;
+  appointment_notify?: boolean;
   documents?: VisitDocument[];
   status_history?: VisitStatusEvent[];
   created_at: string;
@@ -401,7 +404,9 @@ export function isUuid(value: string) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 }
 
-export type VisitCareStatus = "waiting_for_triage" | "triage_in_progress" | "to_doctor" | "consultation_in_progress" | "seen" | "waiting_for_investigation" | "under_nursing_care" | "encounter_complete" | "referred" | "pending_payment" | "patient_left";
+export type VisitCareStatus = "scheduled" | "checked_in" | "cancelled" | "rescheduled" | "no_show" | "waiting_for_triage" | "triage_in_progress" | "to_doctor" | "consultation_in_progress" | "seen" | "waiting_for_investigation" | "under_nursing_care" | "encounter_complete" | "referred" | "pending_payment" | "patient_left";
+export type AppointmentType = "consultation" | "follow_up" | "procedure";
+export type AppointmentStatus = "scheduled" | "checked_in" | "cancelled" | "rescheduled" | "no_show";
 export type InvestigationPhase = "awaiting_collection" | "collected" | "at_lab" | "results_ready";
 
 export function investigationPhaseLabel(phase?: InvestigationPhase | null) {
@@ -413,6 +418,11 @@ export function investigationPhaseLabel(phase?: InvestigationPhase | null) {
 }
 
 export function visitStatusLabel(status?: VisitCareStatus | string | null) {
+  if (status === "scheduled") return "Scheduled";
+  if (status === "checked_in") return "Checked In";
+  if (status === "cancelled") return "Cancelled";
+  if (status === "rescheduled") return "Rescheduled";
+  if (status === "no_show") return "No Show";
   if (status === "waiting_for_triage") return "Waiting for triage";
   if (status === "triage_in_progress") return "Triage in Progress";
   if (status === "to_doctor") return "Waiting for doctor";
@@ -427,6 +437,71 @@ export function visitStatusLabel(status?: VisitCareStatus | string | null) {
   if (status === "patient_left") return "Patient Left";
   return "—";
 }
+
+export function appointmentTypeLabel(type?: AppointmentType | string | null) {
+  if (type === "consultation") return "Consultation";
+  if (type === "follow_up") return "Follow-up";
+  if (type === "procedure") return "Procedure";
+  return "—";
+}
+
+export function appointmentStatusClass(status?: AppointmentStatus | string | null) {
+  if (status === "scheduled") return "bg-sky-100 text-sky-800";
+  if (status === "checked_in") return "bg-emerald-100 text-emerald-800";
+  if (status === "cancelled") return "bg-rose-100 text-rose-800";
+  if (status === "rescheduled") return "bg-blue-100 text-blue-800";
+  if (status === "no_show") return "bg-violet-100 text-violet-800";
+  return "bg-surface-3 text-muted";
+}
+
+export type AppointmentItem = {
+  id: string;
+  visit_id: string;
+  visit_number: string;
+  appointment_number: string | null;
+  patient_id: string;
+  patient_name: string;
+  patient_mrn: string;
+  patient_gender: string;
+  patient_phone: string | null;
+  patient_age: number | null;
+  clinic_id: string;
+  clinic_name: string;
+  assigned_doctor_id: string | null;
+  assigned_doctor_name: string | null;
+  appointment_type: AppointmentType | string | null;
+  professional_service_id: string | null;
+  professional_service_name: string | null;
+  professional_service_code: string | null;
+  status: AppointmentStatus | string;
+  scheduled_at: string | null;
+  appointment_notify: boolean;
+  visit_type: string;
+  created_at: string;
+  status_changed_at: string | null;
+};
+
+export type AppointmentsDashboard = {
+  date: string;
+  clinic_id: string | null;
+  doctor_id: string | null;
+  kpis: {
+    scheduled: number;
+    checked_in: number;
+    cancelled: number;
+    rescheduled: number;
+    no_show: number;
+  };
+  day_schedule: AppointmentItem[];
+  appointments: AppointmentItem[];
+  calendar: Record<string, number>;
+};
+
+export type AppointmentSlot = {
+  scheduled_at: string;
+  time: string;
+  available: boolean;
+};
 
 export function visitStatusText(visit: {
   status?: VisitCareStatus | string | null;
@@ -1393,8 +1468,137 @@ export type ActivityPageResult = {
 export type PatientPageResult = {
   items: Patient[];
   total: number;
+  total_visits?: number;
   page: number;
   page_size: number;
+};
+
+export type StatisticsSection = "overview" | "patients" | "clinical" | "investigations" | "finance" | "appointments" | "staff";
+export type StatisticsFormat = "number" | "percent" | "minutes" | "hours" | "days" | "eur" | "decimal";
+export type StatisticsGranularity = "day" | "week" | "month";
+
+export type StatisticsOptions = {
+  clinics: { id: string; name: string; hotel_id: string; hotel_name: string }[];
+  hotels: { id: string; name: string }[];
+  sections: Record<StatisticsSection, boolean>;
+  payments: boolean;
+  time_zone: string;
+};
+
+export type StatisticsKpi = {
+  key: string;
+  label: string;
+  value: number | null;
+  previous: number | null;
+  format: StatisticsFormat;
+  better: "up" | "down" | "neutral";
+  hint?: string;
+};
+
+export type StatisticsSeries = { key: string; label: string; values: number[]; previous?: number[] };
+export type StatisticsTrend = { key: string; title: string; kind: "line" | "stacked"; format: StatisticsFormat; series: StatisticsSeries[] };
+export type StatisticsBreakdown = { key: string; title: string; kind: "bars" | "donut"; format: StatisticsFormat; items: { label: string; value: number }[] };
+export type StatisticsTable = {
+  key: string;
+  title: string;
+  columns: { key: string; label: string; format?: StatisticsFormat }[];
+  rows: Record<string, string | number | null>[];
+};
+
+export type StatisticsResult = {
+  range: {
+    from: string;
+    to: string;
+    previous_from: string;
+    previous_to: string;
+    granularity: StatisticsGranularity;
+    compare: boolean;
+    buckets: string[];
+    previous_buckets: string[];
+    clinic_count: number;
+    time_zone: string;
+  };
+  kpis: StatisticsKpi[];
+  trends: StatisticsTrend[];
+  breakdowns: StatisticsBreakdown[];
+  tables: StatisticsTable[];
+  heatmap?: { title: string; values: number[][] };
+  notes?: string[];
+};
+
+export type PatientPmiInvestigation = {
+  id: string;
+  name: string;
+  code: string;
+  category: string;
+  priority: InvestigationPriority;
+  status: InvestigationStatus;
+  ordered_at: string;
+  completed_at: string | null;
+  visit_number: string;
+  visit_id: string;
+};
+
+export type PatientPmiInvoice = {
+  id: string;
+  invoice_number: string;
+  visit_id: string;
+  visit_number: string;
+  visits_linked: number;
+  currency: string;
+  status: string;
+  payment_status: "draft" | "unpaid" | "partially_paid" | "paid" | "settled" | "void";
+  total: number;
+  paid: number;
+  outstanding: number;
+  created_at: string;
+  issued_at: string | null;
+};
+
+export type PatientPmiPayment = {
+  id: string;
+  payment_number: string;
+  amount: number;
+  currency: string;
+  method: PaymentMethod;
+  status: "recorded" | "voided";
+  received_at: string;
+  invoice_amount: number;
+  invoice_number: string;
+  invoice_currency: string;
+  visit_number: string;
+  visit_id: string;
+};
+
+export type PatientPmiDocument = {
+  id: string;
+  visit_id: string | null;
+  visit_number: string | null;
+  document_type: string;
+  title: string;
+  original_name: string;
+  mime_type: string;
+  size_bytes: number;
+  source: string;
+  created_at: string;
+  uploaded_by_name: string;
+  registration: boolean;
+  file_url: string;
+};
+
+export type PatientPmi = {
+  can: { visits: boolean; invoices: boolean; payments: boolean; documents: boolean };
+  summary: {
+    total_invoices: number;
+    outstanding: { currency: string; amount: number }[];
+    investigation_count: number;
+    payment_count: number;
+    document_count: number;
+  };
+  investigations: PatientPmiInvestigation[];
+  invoices: PatientPmiInvoice[];
+  payments: PatientPmiPayment[];
+  documents: PatientPmiDocument[];
 };
 
 export type VisitPageResult = {

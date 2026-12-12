@@ -21,6 +21,7 @@ import { RolesPage } from "./pages/RolesPage";
 import { RoleFormPage } from "./pages/RoleFormPage";
 import { RoleViewPage } from "./pages/RoleViewPage";
 import { DashboardPage } from "./pages/DashboardPage";
+import { StatisticsPage } from "./pages/StatisticsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { WelcomeIntro } from "./pages/WelcomeIntro";
 import { PatientsPage } from "./pages/PatientsPage";
@@ -28,6 +29,7 @@ import { PatientFormPage } from "./pages/PatientFormPage";
 import { PatientViewPage } from "./pages/PatientViewPage";
 import { RegisterPage } from "./pages/RegisterPage";
 import { RegistrarDashboardPage } from "./pages/RegistrarDashboardPage";
+import { AppointmentsDashboardPage } from "./pages/AppointmentsDashboardPage";
 import { MonitoringHistoryPage } from "./pages/MonitoringHistoryPage";
 import { VisitsPage } from "./pages/VisitsPage";
 import { TriagePage } from "./pages/TriagePage";
@@ -153,6 +155,7 @@ export function App() {
           <Route path="/patients/visits" element={<VisitsPage token={session.token} actor={session.user} />} />
           <Route path="/patients/register" element={<RegisterPage token={session.token} actor={session.user} />} />
           <Route path="/patients/registrar" element={<RegistrarDashboardPage token={session.token} actor={session.user} />} />
+          <Route path="/patients/appointments" element={<AppointmentsDashboardPage token={session.token} actor={session.user} />} />
           <Route path="/patients/monitoring-history" element={<MonitoringHistoryPage token={session.token} actor={session.user} />} />
           <Route path="/patients/new" element={<PatientFormPage token={session.token} actor={session.user} />} />
           <Route path="/patients/:id/edit" element={<PatientFormPage token={session.token} actor={session.user} />} />
@@ -162,6 +165,7 @@ export function App() {
           <Route path="/patients/:id" element={<PatientViewPage token={session.token} actor={session.user} />} />
           <Route path="/visits/:visitNumber/edit" element={<VisitFormPage token={session.token} actor={session.user} />} />
           <Route path="/visits/:visitNumber" element={<VisitViewPage token={session.token} actor={session.user} />} />
+          <Route path="/statistics" element={<StatisticsPage token={session.token} actor={session.user} />} />
           <Route path="/activity" element={<ActivityPage token={session.token} />} />
           <Route path="/settings" element={<SettingsPage token={session.token} />} />
           <Route path="/exchange-rates" element={<ExchangeRatesPage token={session.token} actor={session.user} />} />
@@ -252,9 +256,11 @@ function AppShell({
         <nav className="shell-scroll flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain pr-0.5">
           <NavSection title="Overview">
             <NavLink to="/" end className={navClass}><DashboardIcon />Dashboard</NavLink>
+            {canAct(user, "statistics", "view") ? <NavLink to="/statistics" className={navClass}><StatisticsIcon />Statistics</NavLink> : null}
           </NavSection>
           <NavSection title="Care">
             {canSeeRegistrarDashboard(user) ? <RegistrarNavLink token={token} pathname={pathname} /> : null}
+            {canSeeRegistrarDashboard(user) ? <NavLink to="/patients/appointments" className={navClass}><AppointmentsIcon />Appointments</NavLink> : null}
             {canAct(user, "triage", "view") ? <TriageNavLink token={token} pathname={pathname} /> : null}
             {canAct(user, "triage", "view") || canAct(user, "visit", "view") || user.role === "Lab Staff" ? (
               <NavLink to="/patients/investigations" className={navClass}><InvestigationsIcon />Investigations</NavLink>
@@ -697,6 +703,7 @@ function heading(pathname: string) {
   if (!section) return "Dashboard";
   if (section === "profile") return "My profile";
   if (section === "activity") return "Activity";
+  if (section === "statistics") return "Statistics";
   if (section === "settings") return "General settings";
   if (section === "services") return "Clinic Services";
   if (section === "medications") return "Medications";
@@ -768,6 +775,10 @@ function ActivityIcon() {
   return <Icon><circle cx="12" cy="12" r="8" /><path d="M12 8v5l3 2" /></Icon>;
 }
 
+function StatisticsIcon() {
+  return <Icon><path d="M4 20h16" /><path d="M7 16v-4" /><path d="M11 16V8" /><path d="M15 16v-6" /><path d="M19 16V5" /></Icon>;
+}
+
 function DashboardIcon() {
   return <Icon><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></Icon>;
 }
@@ -830,6 +841,10 @@ function InvestigationsIcon() {
 
 function RegistrarIcon() {
   return <Icon><path d="M8 19v-1a4 4 0 0 1 4-4h0a4 4 0 0 1 4 4v1" /><circle cx="12" cy="8" r="3" /><path d="M16 5l3-2" /><path d="M16 5l3 2" /></Icon>;
+}
+
+function AppointmentsIcon() {
+  return <Icon><rect x="4" y="5" width="16" height="15" rx="2" /><path d="M8 3v4" /><path d="M16 3v4" /><path d="M4 10h16" /><path d="M9 14h2" /><path d="M13 14h2" /><path d="M9 17h6" /></Icon>;
 }
 
 function Icon({ children }: { children: ReactNode }) {

@@ -359,8 +359,10 @@ export function Page({
   className?: string;
 }) {
   return (
-    <section className={`min-w-0 ${className}`}>
-      <header className="ui-page-head pb-1">
+    <section className={`relative isolate min-w-0 ${className}`}>
+      {/* Full faded logo tree as page watermark. */}
+      <span className="yaren-tree-wash" aria-hidden="true" />
+      <header className="ui-page-head relative z-10 pb-1">
         <nav className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-muted">
           {crumbs.map((crumb, index) => (
             <span key={`${crumb.label}-${index}`} className="flex items-center gap-1.5">
@@ -376,9 +378,8 @@ export function Page({
           </div>
           {action ? <div className="flex flex-wrap items-center gap-2">{action}</div> : null}
         </div>
-        <span className="yaren-heartbeat mt-3 sm:mt-4" aria-hidden="true" />
       </header>
-      <div className="ui-page-body mt-3 sm:mt-4">{children}</div>
+      <div className="ui-page-body relative z-10 mt-3 sm:mt-4">{children}</div>
     </section>
   );
 }

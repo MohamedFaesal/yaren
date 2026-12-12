@@ -454,7 +454,11 @@ function VisitWorkflow({ visit, investigations }: { visit: PatientVisit; investi
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-blue">Care path</p>
           <h2 className="mt-1 text-lg font-bold text-ink">{both ? `${visitStatusText(visit)} and Under Nursing Care` : steps[current]?.title ?? visitStatusText(visit)}</h2>
-          <p className="mt-1 text-sm text-muted-strong">Registration, triage, the doctor, then the next step for this visit.</p>
+          <p className="mt-1 text-sm text-muted-strong">
+            {isAppointmentStatus(visit.status)
+              ? "Appointment booking steps reached so far for this visit."
+              : "Registration, triage, the doctor, then the next step for this visit."}
+          </p>
         </div>
         <span className="rounded-full bg-panel px-3 py-1 text-xs font-semibold text-blue">Step {current + 1} of {steps.length}</span>
       </div>
@@ -525,7 +529,7 @@ function VisitWorkflow({ visit, investigations }: { visit: PatientVisit; investi
 }
 
 function workflowSteps(visit: PatientVisit, investigations: VisitInvestigation[], now: number): WorkflowStep[] {
-  const steps = [registrationStep(), ...careSteps(visit, investigations, now)];
+  const steps = [registrationStep(visit), ...careSteps(visit, investigations, now)];
   const seen = new Set(steps.map((step) => step.status));
   const order: VisitCareStatus[] = [];
   for (const event of [...(visit.status_history ?? [])].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))) {
@@ -536,6 +540,13 @@ function workflowSteps(visit: PatientVisit, investigations: VisitInvestigation[]
   for (const status of order) {
     if (status === "waiting_for_investigation" && result.some((step) => step.status.startsWith("investigation:"))) continue;
     if (seen.has(status)) continue;
+    // Appointment visits that have not entered triage yet should not surface walk-in care steps.
+    if (
+      (visit.status === "scheduled" || visit.status === "rescheduled" || visit.status === "cancelled" || visit.status === "no_show")
+      && !isAppointmentStatus(status)
+    ) {
+      continue;
+    }
     const historyIndex = order.indexOf(status);
     const later = result.findIndex((step) => isVisitStatus(step.status) && order.indexOf(step.status) > historyIndex);
     result.splice(later === -1 ? result.length : later, 0, statusStep(status, visit));
@@ -572,8 +583,17 @@ function statusDurations(visit: PatientVisit, now: number) {
     if (investigation) totals.set("under_nursing_care", { ...investigation });
   }
   const registeredAt = Date.parse(visit.created_at);
-  const triageAt = Date.parse(history.find((event) => event.to_status === "waiting_for_triage")?.created_at ?? visit.created_at);
-  add("registered", registeredAt, Math.max(registeredAt, triageAt), false);
+  const firstCareAt = Date.parse(
+    history.find((event) =>
+      event.to_status === "waiting_for_triage"
+      || event.to_status === "scheduled"
+      || event.to_status === "checked_in"
+      || event.to_status === "rescheduled"
+      || event.to_status === "cancelled"
+      || event.to_status === "no_show"
+    )?.created_at ?? visit.created_at,
+  );
+  add("registered", registeredAt, Math.max(registeredAt, firstCareAt), false);
   return totals;
 }
 
@@ -596,7 +616,12 @@ function formatSpent(ms: number, open: boolean) {
 }
 
 function isVisitStatus(status: string): status is VisitCareStatus {
-  return status === "waiting_for_triage"
+  return status === "scheduled"
+    || status === "checked_in"
+    || status === "cancelled"
+    || status === "rescheduled"
+    || status === "no_show"
+    || status === "waiting_for_triage"
     || status === "triage_in_progress"
     || status === "to_doctor"
     || status === "consultation_in_progress"
@@ -735,6 +760,11 @@ function encounterCompleteBody(visit: PatientVisit) {
 
 function statusStep(status: VisitCareStatus, visit: PatientVisit): WorkflowStep {
   const copy: Record<VisitCareStatus, { title: string; body: string }> = {
+    scheduled: { title: "Scheduled", body: "An appointment is booked. The patient has not checked in yet." },
+    checked_in: { title: "Checked In", body: "The patient arrived and is waiting for triage." },
+    cancelled: { title: "Cancelled", body: "This appointment was cancelled." },
+    rescheduled: { title: "Rescheduled", body: "This appointment was moved to a new time." },
+    no_show: { title: "No Show", body: "The patient did not attend this appointment." },
     waiting_for_triage: { title: "Waiting for triage", body: "The visit is registered and waits for a nurse to complete triage." },
     triage_in_progress: { title: "Triage in Progress", body: "A nurse has started triage and is assessing the patient." },
     to_doctor: { title: "Waiting for doctor", body: "Triage is complete and the visit is sent to the assigned doctor." },
@@ -750,15 +780,32 @@ function statusStep(status: VisitCareStatus, visit: PatientVisit): WorkflowStep 
   return { status, ...copy[status] };
 }
 
-function registrationStep(): WorkflowStep {
+function registrationStep(visit: PatientVisit): WorkflowStep {
   return {
     status: "registered",
     title: "Registration",
-    body: "The visit is registered and the patient enters the care path.",
+    body: isAppointmentStatus(visit.status)
+      ? "The appointment visit was created."
+      : "The visit is registered and the patient enters the care path.",
   };
 }
 
+function isAppointmentStatus(status?: string | null) {
+  return status === "scheduled"
+    || status === "checked_in"
+    || status === "cancelled"
+    || status === "rescheduled"
+    || status === "no_show";
+}
+
 function careSteps(visit: PatientVisit, investigations: VisitInvestigation[], now: number): WorkflowStep[] {
+  if (visit.status === "scheduled" || visit.status === "rescheduled") {
+    return [statusStep(visit.status, visit)];
+  }
+  if (visit.status === "cancelled" || visit.status === "no_show") {
+    return [statusStep(visit.status, visit)];
+  }
+
   const shared: WorkflowStep[] = [
     {
       status: "waiting_for_triage",
@@ -776,6 +823,9 @@ function careSteps(visit: PatientVisit, investigations: VisitInvestigation[], no
       body: "Triage is complete and the visit is sent to the assigned doctor.",
     },
   ];
+  if (visit.status === "checked_in") {
+    return [statusStep("checked_in", visit), ...shared];
+  }
   if (visit.status === "patient_left") {
     return [shared[0], shared[1], { status: "patient_left", title: "Patient Left", body: "The patient left before being sent to the doctor." }];
   }

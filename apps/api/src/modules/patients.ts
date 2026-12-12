@@ -18,10 +18,13 @@ import {
 import { changed, noteActivity } from "./activity.js";
 import { nationalities } from "./nationalities.js";
 import { investigationPhaseSql } from "../investigation-helpers.js";
-import { fileUrl, removeUpload, saveVisitDocument } from "../uploads.js";
+import { fileUrl, removeUpload, saveVisitDocument, uploadsRoot } from "../uploads.js";
+import { stat } from "node:fs/promises";
+import path from "node:path";
 
 const genders = ["male", "female"] as const;
-const visitStatuses = ["waiting_for_triage", "triage_in_progress", "to_doctor", "consultation_in_progress", "seen", "waiting_for_investigation", "under_nursing_care", "encounter_complete", "referred", "pending_payment", "patient_left"] as const;
+const visitStatuses = ["scheduled", "checked_in", "cancelled", "rescheduled", "no_show", "waiting_for_triage", "triage_in_progress", "to_doctor", "consultation_in_progress", "seen", "waiting_for_investigation", "under_nursing_care", "encounter_complete", "referred", "pending_payment", "patient_left"] as const;
+const appointmentParkedStatuses = new Set(["scheduled", "cancelled", "rescheduled", "no_show"]);
 const visitTypes = ["new", "follow-up"] as const;
 const visitSorts = ["created_at", "updated_at"] as const;
 const contactMethods = ["phone", "email", "whatsapp"] as const;
@@ -99,6 +102,7 @@ const visitColumns = `v.id, v.visit_number, v.patient_id, v.passport_number, v.p
   p.nationality AS patient_nationality,
   v.clinic_id, c.name AS clinic_name, h.name AS hotel_name,
   v.status, v.monitoring_status, ${investigationPhaseSql("v")} AS investigation_phase, v.status_changed_at, v.assigned_doctor_id, d.name AS assigned_doctor_name,
+  v.scheduled_at, v.appointment_number, v.appointment_notify,
   EXTRACT(YEAR FROM age((v.created_at AT TIME ZONE 'UTC')::date, p.birthdate))::int AS patient_age_at_visit,
   v.referral_note, v.referred_at, v.referred_hospital_id,
   (SELECT rh.name FROM hospitals rh WHERE rh.id = v.referred_hospital_id) AS referred_hospital_name,
@@ -390,6 +394,42 @@ export function registerPatients(app: FastifyInstance, pool: pg.Pool) {
     const from = `FROM patients p JOIN users u ON u.id = p.added_by ${where}`;
     const counted = await pool.query<{ total: number }>(`SELECT count(*)::int AS total ${from}`, values);
     const total = counted.rows[0]?.total ?? 0;
+    // Same patient filters as the list, counting visit rows (clinic scopes the visits themselves).
+    const visitFilterValues: unknown[] = [...scope.params];
+    const visitPatientClauses = [`p.deleted_at IS NULL`, scope.sql, `v.deleted_at IS NULL`];
+    if (query.gender) {
+      visitFilterValues.push(query.gender);
+      visitPatientClauses.push(`p.gender = $${visitFilterValues.length}`);
+    }
+    if (query.nationality) {
+      visitFilterValues.push(query.nationality);
+      visitPatientClauses.push(`p.nationality = $${visitFilterValues.length}`);
+    }
+    if (query.q) {
+      const pattern = `%${query.q.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+      visitFilterValues.push(pattern, pattern, pattern, pattern, pattern);
+      const start = visitFilterValues.length - 4;
+      visitPatientClauses.push(`(
+        p.name ILIKE $${start} ESCAPE '\\'
+        OR p.mrn ILIKE $${start + 1} ESCAPE '\\'
+        OR COALESCE(p.identity_number, '') ILIKE $${start + 2} ESCAPE '\\'
+        OR COALESCE(p.email, '') ILIKE $${start + 3} ESCAPE '\\'
+        OR COALESCE(p.phone_number, '') ILIKE $${start + 4} ESCAPE '\\'
+      )`);
+    }
+    if (query.clinicId) {
+      visitFilterValues.push(query.clinicId);
+      visitPatientClauses.push(`v.clinic_id = $${visitFilterValues.length}`);
+    }
+    const visitsCounted = await pool.query<{ total_visits: number }>(
+      `SELECT count(*)::int AS total_visits
+       FROM patient_visits v
+       JOIN patients p ON p.id = v.patient_id
+       JOIN users u ON u.id = p.added_by
+       WHERE ${visitPatientClauses.join(" AND ")}`,
+      visitFilterValues,
+    );
+    const totalVisits = visitsCounted.rows[0]?.total_visits ?? 0;
     const pages = Math.max(1, Math.ceil(total / query.pageSize));
     const page = Math.min(query.page, pages);
     const result = await pool.query(
@@ -403,7 +443,7 @@ export function registerPatients(app: FastifyInstance, pool: pg.Pool) {
        LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
       [...values, query.pageSize, (page - 1) * query.pageSize],
     );
-    return { items: result.rows, total, page, page_size: query.pageSize };
+    return { items: result.rows, total, total_visits: totalVisits, page, page_size: query.pageSize };
   });
 
   app.get("/api/patients/by-mrn/:mrn", { preHandler: authenticate }, async (request) => {
@@ -525,6 +565,217 @@ export function registerPatients(app: FastifyInstance, pool: pg.Pool) {
     const access = await loadAccess(pool, request.user);
     if (!canList(access, "visit")) throw new ApplicationError(403, "forbidden", "You cannot view visits");
     return listVisits(pool, id, visitViewWhere(access, request.user.sub));
+  });
+
+  /** Patient Master Index detail tabs: investigations, invoices, payments, documents. */
+  app.get("/api/patients/:id/pmi", { preHandler: authenticate }, async (request) => {
+    const { id } = request.params as { id: string };
+    const patient = await findPatient(pool, id);
+    if (!patient) throw new ApplicationError(404, "not_found", "Patient was not found");
+    await assertPatientCan(pool, request, { action: "view", ownerId: patient.added_by, patientId: id });
+    const access = await loadAccess(pool, request.user);
+    const visitScope = shiftWhere(visitViewWhere(access, request.user.sub), 1);
+    const invoiceScope = clinicResourceWhere(access, "invoice", "i", 2);
+    const paymentScope = clinicResourceWhere(access, "payment", "i", 2);
+    const canVisits = canList(access, "visit");
+    const canInvoices = canList(access, "invoice");
+    const canPayments = canList(access, "payment");
+
+    const [investigations, invoices, payments, uploadedDocs, registrationDocs] = await Promise.all([
+      canVisits
+        ? pool.query(
+            `SELECT i.id, i.name, i.code, i.category, i.priority, i.status, i.ordered_at, i.completed_at,
+                    v.visit_number, v.id AS visit_id
+             FROM patient_visit_investigations i
+             JOIN patient_visits v ON v.id = i.visit_id
+             JOIN patients p ON p.id = v.patient_id
+             WHERE v.patient_id = $1 AND v.deleted_at IS NULL AND ${visitScope.sql}
+             ORDER BY i.ordered_at DESC`,
+            [id, ...visitScope.params],
+          )
+        : Promise.resolve({ rows: [] as Record<string, unknown>[] }),
+      canInvoices
+        ? pool.query(
+            `SELECT i.id, i.invoice_number, i.status, i.currency, i.created_at, i.issued_at, i.written_off::float8 AS written_off,
+                    v.visit_number, v.id AS visit_id,
+                    (SELECT count(*)::int FROM invoice_visits iv WHERE iv.invoice_id = i.id AND iv.active) AS visits_linked,
+                    (SELECT COALESCE(sum(round(l.quantity * l.unit_price, 2)), 0)::float8
+                       FROM invoice_lines l WHERE l.invoice_id = i.id AND NOT l.excluded) AS total,
+                    (SELECT COALESCE(sum(pmt.invoice_amount), 0)::float8
+                       FROM invoice_payments pmt WHERE pmt.invoice_id = i.id AND pmt.status = 'recorded') AS paid
+             FROM invoices i
+             JOIN patient_visits v ON v.id = i.visit_id
+             WHERE i.patient_id = $1 AND ${invoiceScope.sql}
+             ORDER BY i.created_at DESC`,
+            [id, ...invoiceScope.params],
+          )
+        : Promise.resolve({ rows: [] as Record<string, unknown>[] }),
+      canPayments
+        ? pool.query(
+            `SELECT pmt.id, pmt.payment_number, pmt.amount::float8 AS amount, pmt.currency, pmt.method,
+                    pmt.status, pmt.received_at, pmt.invoice_amount::float8 AS invoice_amount,
+                    i.invoice_number, i.currency AS invoice_currency, v.visit_number, v.id AS visit_id
+             FROM invoice_payments pmt
+             JOIN invoices i ON i.id = pmt.invoice_id
+             JOIN patient_visits v ON v.id = i.visit_id
+             WHERE i.patient_id = $1 AND ${paymentScope.sql}
+             ORDER BY pmt.received_at DESC`,
+            [id, ...paymentScope.params],
+          )
+        : Promise.resolve({ rows: [] as Record<string, unknown>[] }),
+      canVisits
+        ? pool.query(
+            `SELECT d.id, d.visit_id, v.visit_number, d.document_type, d.title, d.original_name, d.file_path, d.mime_type,
+                    d.size_bytes, d.source, d.created_at, u.name AS uploaded_by_name, false AS registration
+             FROM patient_documents d
+             LEFT JOIN patient_visits v ON v.id = d.visit_id
+             JOIN users u ON u.id = d.uploaded_by
+             WHERE d.patient_id = $1 AND d.deleted_at IS NULL
+             ORDER BY d.created_at DESC`,
+            [id],
+          )
+        : Promise.resolve({ rows: [] as Record<string, unknown>[] }),
+      canVisits
+        ? pool.query(
+            `SELECT d.id, d.visit_id, v.visit_number, d.document_type, d.original_name, d.file_path, d.mime_type, d.created_at
+             FROM patient_visit_documents d
+             JOIN patient_visits v ON v.id = d.visit_id
+             JOIN patients p ON p.id = v.patient_id
+             WHERE v.patient_id = $1 AND v.deleted_at IS NULL AND ${visitScope.sql}
+             ORDER BY d.created_at DESC`,
+            [id, ...visitScope.params],
+          )
+        : Promise.resolve({ rows: [] as Record<string, unknown>[] }),
+    ]);
+
+    const registrationLabels: Record<string, string> = {
+      patient_personal_information_form: "Patient Personal Information Form",
+      gdpr_form: "GDPR Form",
+      patient_satisfaction_form: "Patient Satisfaction Form",
+      travel_voucher: "Travel Voucher",
+      flight_ticket: "Flight Ticket",
+      claim_form: "Claim Form",
+      refusal_of_treatment_hospital_referral: "Refusal of Treatment & Hospital Referral",
+    };
+    const registrationTypes: Record<string, string> = {
+      patient_personal_information_form: "consent",
+      gdpr_form: "consent",
+      patient_satisfaction_form: "other",
+      travel_voucher: "other",
+      flight_ticket: "identification",
+      claim_form: "insurance",
+      refusal_of_treatment_hospital_referral: "referral",
+    };
+
+    const registrationItems = await Promise.all(
+      registrationDocs.rows.map(async (row) => {
+        const filePath = String(row.file_path);
+        const size = await stat(path.join(uploadsRoot(), filePath)).then((info) => info.size).catch(() => 0);
+        return {
+          id: `registration:${row.id}`,
+          visit_id: row.visit_id as string,
+          visit_number: row.visit_number as string,
+          document_type: registrationTypes[String(row.document_type)] ?? "other",
+          title: registrationLabels[String(row.document_type)] ?? String(row.document_type),
+          original_name: String(row.original_name),
+          mime_type: String(row.mime_type),
+          size_bytes: size,
+          source: "upload" as const,
+          created_at: row.created_at,
+          uploaded_by_name: "Registration",
+          registration: true,
+          file_url: fileUrl(filePath),
+        };
+      }),
+    );
+
+    type PmiDocument = {
+      id: unknown;
+      visit_id: unknown;
+      visit_number: unknown;
+      document_type: unknown;
+      title: unknown;
+      original_name: unknown;
+      mime_type: unknown;
+      size_bytes: unknown;
+      source: unknown;
+      created_at: Date | string;
+      uploaded_by_name: unknown;
+      registration: boolean;
+      file_url: string | null;
+    };
+    const documents: PmiDocument[] = [
+      ...uploadedDocs.rows.map((row): PmiDocument => {
+        const record = row as Record<string, unknown> & { file_path: string; created_at: Date | string };
+        const { file_path, ...rest } = record;
+        return {
+          id: rest.id,
+          visit_id: rest.visit_id,
+          visit_number: rest.visit_number,
+          document_type: rest.document_type,
+          title: rest.title,
+          original_name: rest.original_name,
+          mime_type: rest.mime_type,
+          size_bytes: rest.size_bytes,
+          source: rest.source,
+          created_at: rest.created_at,
+          uploaded_by_name: rest.uploaded_by_name,
+          registration: false,
+          file_url: fileUrl(file_path),
+        };
+      }),
+      ...registrationItems,
+    ].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+
+    const invoiceRows = invoices.rows.map((row) => {
+      const status = String(row.status);
+      const total = Number(row.total ?? 0);
+      const paid = Number(row.paid ?? 0);
+      const writtenOff = Number(row.written_off ?? 0);
+      const outstanding = status === "void" ? 0 : Math.max(0, Math.round((total - paid - writtenOff) * 100) / 100);
+      const paymentStatus = status === "draft" ? "draft"
+        : status === "void" ? "void"
+          : status === "settled" ? "settled"
+            : paid >= total && total > 0 ? "paid"
+              : paid > 0 ? "partially_paid"
+                : "unpaid";
+      return {
+        id: row.id,
+        invoice_number: row.invoice_number,
+        visit_id: row.visit_id,
+        visit_number: row.visit_number,
+        visits_linked: Number(row.visits_linked ?? 1),
+        currency: row.currency,
+        status,
+        payment_status: paymentStatus,
+        total,
+        paid,
+        outstanding,
+        created_at: row.created_at,
+        issued_at: row.issued_at,
+      };
+    });
+
+    const outstandingByCurrency = new Map<string, number>();
+    for (const invoice of invoiceRows) {
+      if (invoice.status === "void" || invoice.outstanding <= 0) continue;
+      outstandingByCurrency.set(invoice.currency, Math.round(((outstandingByCurrency.get(invoice.currency) ?? 0) + invoice.outstanding) * 100) / 100);
+    }
+
+    return {
+      can: { visits: canVisits, invoices: canInvoices, payments: canPayments, documents: canVisits },
+      summary: {
+        total_invoices: invoiceRows.filter((row) => row.status !== "void").length,
+        outstanding: [...outstandingByCurrency.entries()].map(([currency, amount]) => ({ currency, amount })),
+        investigation_count: investigations.rows.length,
+        payment_count: payments.rows.length,
+        document_count: documents.length,
+      },
+      investigations: investigations.rows,
+      invoices: invoiceRows,
+      payments: payments.rows,
+      documents,
+    };
   });
 
   app.get("/api/patients/:patientId/visits/:id", { preHandler: authenticate }, async (request) => {
@@ -778,6 +1029,23 @@ export function registerPatients(app: FastifyInstance, pool: pg.Pool) {
 }
 
 type Db = Pick<pg.Pool, "query">;
+
+function shiftWhere(where: { sql: string; params: unknown[] }, by: number) {
+  return {
+    sql: where.sql.replace(/\$(\d+)/g, (_, index) => `$${Number(index) + by}`),
+    params: where.params,
+  };
+}
+
+function clinicResourceWhere(access: Access, resource: "invoice" | "payment", alias: string, paramIndex: number) {
+  if (access.bypass) return { sql: "TRUE", params: [] as unknown[] };
+  const grants = access.grants.filter((grant) => grant.resource === resource && grant.action === "view");
+  if (grants.length === 0) return { sql: "FALSE", params: [] as unknown[] };
+  if (grants.some((grant) => grant.allClinics)) return { sql: "TRUE", params: [] as unknown[] };
+  const clinicIds = [...new Set(grants.flatMap((grant) => grant.clinicIds))];
+  if (clinicIds.length === 0) return { sql: "FALSE", params: [] as unknown[] };
+  return { sql: `${alias}.clinic_id = ANY($${paramIndex}::uuid[])`, params: [clinicIds] as unknown[] };
+}
 
 async function findPatient(pool: Db, id: string) {
   const result = await pool.query(
@@ -1382,7 +1650,7 @@ function emptyRegistrarDashboard(from: string, to: string) {
 }
 
 function registrarFlowStage(status: string, phase: string | null) {
-  if (status === "waiting_for_triage" || status === "triage_in_progress") return "waiting_for_triage";
+  if (status === "checked_in" || status === "waiting_for_triage" || status === "triage_in_progress") return "waiting_for_triage";
   if (status === "to_doctor") return "to_doctor";
   if (status === "consultation_in_progress" || status === "seen") return "with_the_doctor";
   if (status === "waiting_for_investigation") {
@@ -1469,6 +1737,7 @@ function presentRegistrarDashboard(from: string, to: string, rows: RegistrarDash
   }[] = [];
 
   for (const row of rows) {
+    if (appointmentParkedStatuses.has(row.status)) continue;
     const clinicallyComplete = row.status === "encounter_complete" || row.status === "referred" || row.was_complete === true;
     const referred = row.status === "referred" || row.was_referred === true;
     const left = row.status === "patient_left";
@@ -1476,7 +1745,7 @@ function presentRegistrarDashboard(from: string, to: string, rows: RegistrarDash
     if (left && clinicallyComplete) kpis.left_encounter_complete += 1;
     else if (left) kpis.left_encounter_incomplete += 1;
     else kpis.active_in_clinic += 1;
-    if (row.status === "waiting_for_triage") kpis.waiting_for_triage += 1;
+    if (row.status === "waiting_for_triage" || row.status === "checked_in") kpis.waiting_for_triage += 1;
     if (clinicallyComplete) kpis.encounter_complete += 1;
     if (referred) kpis.referred += 1;
 

@@ -98,7 +98,7 @@ export function registerNurseCare(app: FastifyInstance, pool: pg.Pool) {
       samples_to_collect: number;
     }>(
       `SELECT
-         count(*) FILTER (WHERE v.status = 'waiting_for_triage')::int AS waiting_for_triage,
+         count(*) FILTER (WHERE v.status IN ('waiting_for_triage', 'checked_in'))::int AS waiting_for_triage,
          count(*) FILTER (WHERE v.status = 'triage_in_progress')::int AS triage_in_progress,
          count(*) FILTER (WHERE v.status = 'to_doctor')::int AS to_doctor,
          count(*) FILTER (

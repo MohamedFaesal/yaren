@@ -16,16 +16,28 @@ import { field, fieldInvalid, label, messageOf, primary, secondary } from "./ui"
 import { BillingSection, type BillingTab } from "./BillingSection";
 import { DocumentsSection } from "./DocumentsSection";
 
-type Section = "summary" | "report" | "investigations" | "billing" | "documents";
+export type VisitRecordSection = "summary" | "report" | "investigations" | "billing" | "documents";
 
 /**
  * Completed Visit – View Encounter. Read-only clinical record of one visit with
  * Visit Summary, Medical Report, and Investigations. Report edits are saved as
  * versions by the treating doctor or an admin; the encounter itself never changes.
  */
-export function VisitRecordWindow({ token, visitNumber, onClose }: { token: string; visitNumber: string; onClose: () => void }) {
+export function VisitRecordWindow({
+  token,
+  visitNumber,
+  onClose,
+  initialSection = "summary",
+  initialBillingTab = "invoice",
+}: {
+  token: string;
+  visitNumber: string;
+  onClose: () => void;
+  initialSection?: VisitRecordSection;
+  initialBillingTab?: BillingTab;
+}) {
   const [current, setCurrent] = useState(visitNumber);
-  const [section, setSection] = useState<Section>("summary");
+  const [section, setSection] = useState<VisitRecordSection>(initialSection);
   const [record, setRecord] = useState<VisitRecord | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -33,7 +45,7 @@ export function VisitRecordWindow({ token, visitNumber, onClose }: { token: stri
   const [previewing, setPreviewing] = useState<"summary" | "report" | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [viewing, setViewing] = useState<EncounterInvestigation | null>(null);
-  const [billingTab, setBillingTab] = useState<BillingTab>("invoice");
+  const [billingTab, setBillingTab] = useState<BillingTab>(initialBillingTab);
 
   useEffect(() => {
     let cancelled = false;

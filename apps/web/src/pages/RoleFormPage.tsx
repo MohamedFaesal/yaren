@@ -17,6 +17,7 @@ const resources = [
   { id: "invoice", label: "Invoices" },
   { id: "payment", label: "Payments" },
   { id: "finance", label: "Finance approvals" },
+  { id: "statistics", label: "Statistics" },
   { id: "activity", label: "Activity" },
   { id: "role", label: "Roles" },
 ];

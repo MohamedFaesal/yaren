@@ -15,10 +15,14 @@ import {
 import { changed, noteActivity } from "./activity.js";
 import { investigationPhaseSql } from "../investigation-helpers.js";
 
-const visitStatuses = ["waiting_for_triage", "triage_in_progress", "waiting_for_investigation", "to_doctor"] as const;
+const visitStatuses = ["checked_in", "waiting_for_triage", "triage_in_progress", "waiting_for_investigation", "to_doctor"] as const;
 /** Statuses where the triage form is still open for the nurse. */
-const triageOpenStatuses = ["waiting_for_triage", "triage_in_progress"];
-const statusLabel = (status: string) => (status === "triage_in_progress" ? "Triage in Progress" : "Waiting for triage");
+const triageOpenStatuses = ["checked_in", "waiting_for_triage", "triage_in_progress"];
+const statusLabel = (status: string) => {
+  if (status === "triage_in_progress") return "Triage in Progress";
+  if (status === "checked_in") return "Checked In";
+  return "Waiting for triage";
+};
 const triageCategories = ["emergency", "urgent", "normal"] as const;
 const historyKeys = [
   "hypertension",
@@ -97,14 +101,14 @@ export function registerTriage(app: FastifyInstance, pool: pg.Pool) {
     const query = readQueueQuery(request.query);
     const scope = viewWhere(access, request.user.sub, "triage", { owner: "p.added_by", clinic: "v.clinic_id" });
     const values: unknown[] = [...scope.params];
-    const clauses = [`v.deleted_at IS NULL`, `p.deleted_at IS NULL`, `v.status IN ('waiting_for_triage', 'triage_in_progress', 'waiting_for_investigation', 'to_doctor')`, scope.sql];
+    const clauses = [`v.deleted_at IS NULL`, `p.deleted_at IS NULL`, `v.status IN ('checked_in', 'waiting_for_triage', 'triage_in_progress', 'waiting_for_investigation', 'to_doctor')`, scope.sql];
     if (query.clinicId) {
       values.push(query.clinicId);
       clauses.push(`v.clinic_id = $${values.length}`);
     }
     if (query.status === "waiting_for_triage") {
-      // The triage tab lists visits not started yet and those in progress.
-      clauses.push(`v.status IN ('waiting_for_triage', 'triage_in_progress')`);
+      // The triage tab lists checked-in / waiting and those already in progress.
+      clauses.push(`v.status IN ('checked_in', 'waiting_for_triage', 'triage_in_progress')`);
     } else if (query.status) {
       values.push(query.status);
       clauses.push(`v.status = $${values.length}`);
@@ -147,7 +151,8 @@ export function registerTriage(app: FastifyInstance, pool: pg.Pool) {
       to_doctor: 0,
     };
     for (const row of counts.rows) {
-      if (row.status === "waiting_for_triage" || row.status === "triage_in_progress" || row.status === "waiting_for_investigation" || row.status === "to_doctor") {
+      if (row.status === "checked_in") summary.waiting_for_triage += row.count;
+      else if (row.status === "waiting_for_triage" || row.status === "triage_in_progress" || row.status === "waiting_for_investigation" || row.status === "to_doctor") {
         summary[row.status] = row.count;
       }
     }
@@ -708,15 +713,16 @@ export function registerTriage(app: FastifyInstance, pool: pg.Pool) {
     }
     const access = await loadAccess(pool, request.user);
     await assertClinicScoped(access, request.user.sub, "triage", ["update"], visit.clinic_id, visit.patient_added_by);
-    if (visit.status === "waiting_for_triage") {
+    if (visit.status === "waiting_for_triage" || visit.status === "checked_in") {
+      const fromStatus = visit.status;
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
         const moved = await client.query(
           `UPDATE patient_visits
            SET status = 'triage_in_progress', status_changed_at = now(), updated_at = now()
-           WHERE id = $1 AND deleted_at IS NULL AND status = 'waiting_for_triage'`,
-          [id],
+           WHERE id = $1 AND deleted_at IS NULL AND status = ANY($2::text[])`,
+          [id, ["waiting_for_triage", "checked_in"]],
         );
         if (moved.rowCount) {
           await client.query(
@@ -729,8 +735,8 @@ export function registerTriage(app: FastifyInstance, pool: pg.Pool) {
           );
           await client.query(
             `INSERT INTO patient_visit_status_history (visit_id, from_status, to_status, changed_by)
-             VALUES ($1, 'waiting_for_triage', 'triage_in_progress', $2)`,
-            [id, request.user.sub],
+             VALUES ($1, $2, 'triage_in_progress', $3)`,
+            [id, fromStatus, request.user.sub],
           );
         }
         await client.query("COMMIT");
@@ -742,7 +748,7 @@ export function registerTriage(app: FastifyInstance, pool: pg.Pool) {
       }
       noteActivity(request, {
         summary: `Started triage for ${visit.patient_name}`,
-        changes: [changed("Status", "Waiting for triage", "Triage in Progress")].filter((item) => item !== null),
+        changes: [changed("Status", statusLabel(fromStatus), "Triage in Progress")].filter((item) => item !== null),
       });
     }
     return {
@@ -847,7 +853,7 @@ export function registerTriage(app: FastifyInstance, pool: pg.Pool) {
              status_changed_at = now(),
              assigned_doctor_id = $2,
              updated_at = now()
-         WHERE id = $1 AND deleted_at IS NULL AND status IN ('waiting_for_triage', 'triage_in_progress')`,
+         WHERE id = $1 AND deleted_at IS NULL AND status IN ('checked_in', 'waiting_for_triage', 'triage_in_progress')`,
         [id, body.assigned_doctor_id],
       );
       await client.query(
@@ -897,7 +903,7 @@ export function registerTriage(app: FastifyInstance, pool: pg.Pool) {
              status_changed_at = now(),
              assigned_doctor_id = NULL,
              updated_at = now()
-         WHERE id = $1 AND deleted_at IS NULL AND status IN ('waiting_for_triage', 'triage_in_progress')`,
+         WHERE id = $1 AND deleted_at IS NULL AND status IN ('checked_in', 'waiting_for_triage', 'triage_in_progress')`,
         [id],
       );
       await client.query(
@@ -1504,7 +1510,7 @@ function staffForClinicSql(role: "Doctor" | "Nurse") {
   )`;
 }
 
-async function assertDoctorForClinic(pool: pg.Pool, doctorId: string, clinicId: string) {
+export async function assertDoctorForClinic(pool: pg.Pool, doctorId: string, clinicId: string) {
   const result = await pool.query(
     `SELECT u.id
      FROM users u
