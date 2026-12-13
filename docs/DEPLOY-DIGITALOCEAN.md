@@ -73,3 +73,16 @@ curl -I http://127.0.0.1:8080/
 curl -I https://operation.yaren.health/
 docker compose -f docker-compose.prod.yml logs -f api
 ```
+
+## Demo data
+
+Replaces **all** patients, visits, appointments and invoices with generated demo data. Staff, clinics, hotels, services and prices stay. Deploy the latest code first, then on the droplet:
+
+```bash
+cd /opt/yaren
+bash scripts/demo-data/seed-digitalocean.sh            # preview: shows what would be deleted
+bash scripts/demo-data/seed-digitalocean.sh --replace  # backs up, then replaces
+bash scripts/demo-data/seed-digitalocean.sh --restore /opt/yaren-backups/<folder>  # undo
+```
+
+The site is offline while it runs. Backups contain patient data; they are kept in `/opt/yaren-backups`.
