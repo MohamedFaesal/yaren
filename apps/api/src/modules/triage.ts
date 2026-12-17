@@ -292,6 +292,7 @@ export function registerTriage(app: FastifyInstance, pool: pg.Pool) {
     if (focus === "consultation_in_progress") clauses.push("v.status = 'consultation_in_progress'");
     if (focus === "under_nursing_care") clauses.push("v.status = 'under_nursing_care'");
     if (focus === "encounter_complete") clauses.push("v.status = 'encounter_complete'");
+    if (focus === "referred") clauses.push("v.status = 'referred'");
     if (focus === "waiting_for_investigation") clauses.push("v.status = 'waiting_for_investigation'");
     if (focus === "awaiting_collection" || focus === "collected" || focus === "at_lab" || focus === "results_ready") {
       clauses.push(`${phaseExpr} = '${focus}'`);
@@ -974,6 +975,7 @@ const caseFocuses = [
   "results_ready",
   "under_nursing_care",
   "encounter_complete",
+  "referred",
 ] as const;
 
 function presentMonitoringVisit(row: Record<string, unknown>) {

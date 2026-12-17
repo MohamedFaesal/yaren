@@ -60,7 +60,8 @@ type CaseFocus =
   | "at_lab"
   | "results_ready"
   | "under_nursing_care"
-  | "encounter_complete";
+  | "encounter_complete"
+  | "referred";
 
 const categoryLabel: Record<TriageCategory, string> = {
   emergency: "Emergency",
@@ -488,6 +489,7 @@ export function DoctorCasesPage({ token, actor }: { token: string; actor: User }
                   <StatusPill label="Results Ready" count={summary.results_ready} active={focus === "results_ready"} onClick={() => chooseFocus("results_ready")} dot="bg-amaranth" tint="bg-amaranth/10" />
                   <StatusPill label="Under Nursing Care" count={summary.under_nursing_care} active={focus === "under_nursing_care"} onClick={() => chooseFocus("under_nursing_care")} dot="bg-success" tint="bg-success-soft" />
                   <StatusPill label="Encounter Complete" count={summary.encounter_complete} active={focus === "encounter_complete"} onClick={() => chooseFocus("encounter_complete")} dot="bg-success" tint="bg-success-soft" />
+                  <StatusPill label="Referred" count={summary.referred} active={focus === "referred"} onClick={() => chooseFocus("referred")} dot="bg-blue" tint="bg-blue/10" />
                 </QueueFilterGroup>
               </div>
               </div>
