@@ -1299,6 +1299,8 @@ export type DoctorCaseSummary = {
   encounter_complete: number;
   referred: number;
   closed: number;
+  /** Visits in the queue that match the search, whichever chip is chosen. */
+  all_cases?: number;
   average_wait_minutes: number;
   /** Patients with nurse monitoring running or a nursing plan in hand. */
   under_observation?: number;

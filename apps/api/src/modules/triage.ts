@@ -288,6 +288,9 @@ export function registerTriage(app: FastifyInstance, pool: pg.Pool) {
        ${summaryFrom}`,
       summaryValues,
     );
+    // Filters shared by every queue chip, before the chosen chip narrows the list.
+    const baseClauses = [...clauses];
+    const baseValues = [...values];
     if (focus === "waiting") clauses.push("v.status = 'to_doctor'");
     if (focus === "consultation_in_progress") clauses.push("v.status = 'consultation_in_progress'");
     if (focus === "under_nursing_care") clauses.push("v.status = 'under_nursing_care'");
@@ -308,16 +311,8 @@ export function registerTriage(app: FastifyInstance, pool: pg.Pool) {
       clauses.push(`t.triage_category = $${values.length}`);
     }
     if (query.q) {
-      const pattern = `%${query.q.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
-      values.push(pattern, pattern, pattern, pattern, pattern);
-      const start = values.length - 4;
-      clauses.push(`(
-        p.name ILIKE $${start} ESCAPE '\\'
-        OR p.mrn ILIKE $${start + 1} ESCAPE '\\'
-        OR h.name ILIKE $${start + 2} ESCAPE '\\'
-        OR COALESCE(v.hotel_room_no, '') ILIKE $${start + 3} ESCAPE '\\'
-        OR COALESCE(t.chief_complaint, '') ILIKE $${start + 4} ESCAPE '\\'
-      )`);
+      clauses.push(caseSearchClause(query.q, values));
+      baseClauses.push(caseSearchClause(query.q, baseValues));
     }
     const where = `WHERE ${clauses.join(" AND ")}`;
     const from = `
@@ -331,6 +326,21 @@ export function registerTriage(app: FastifyInstance, pool: pg.Pool) {
       ${where}`;
     const counted = await pool.query<{ total: number }>(`SELECT count(*)::int AS total ${from}`, values);
     const total = counted.rows[0]?.total ?? 0;
+    // The "All" chip counts every visit in the queue that matches the search, whichever chip is chosen.
+    let allCases = total;
+    if (focus) {
+      const allCounted = await pool.query<{ total: number }>(
+        `SELECT count(*)::int AS total
+         FROM patient_visits v
+         JOIN clinics c ON c.id = v.clinic_id
+         JOIN hotels h ON h.id = c.hotel_id
+         JOIN patients p ON p.id = v.patient_id
+         JOIN patient_visit_triages t ON t.visit_id = v.id
+         WHERE ${baseClauses.join(" AND ")}`,
+        baseValues,
+      );
+      allCases = allCounted.rows[0]?.total ?? 0;
+    }
     const pages = Math.max(1, Math.ceil(total / query.pageSize));
     const page = Math.min(query.page, pages);
     const result = await pool.query(
@@ -433,7 +443,7 @@ export function registerTriage(app: FastifyInstance, pool: pg.Pool) {
       total,
       page,
       page_size: query.pageSize,
-      summary: { ...summary, needs_attention: attention.length },
+      summary: { ...summary, all_cases: allCases, needs_attention: attention.length },
       monitoring: monitoring.rows.map((row) => presentDoctorMonitoring(row as Record<string, unknown>)),
       monitoring_visits: monitoringVisits.rows.map((row) => presentMonitoringVisit(row as Record<string, unknown>)),
       attention,
@@ -958,6 +968,20 @@ export function registerTriage(app: FastifyInstance, pool: pg.Pool) {
     );
     return { viewed: updated.rowCount ?? 0 };
   });
+}
+
+/** Matches the doctor queue search against patient, MRN, hotel, room and complaint; pushes its values. */
+function caseSearchClause(q: string, values: unknown[]) {
+  const pattern = `%${q.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+  values.push(pattern, pattern, pattern, pattern, pattern);
+  const start = values.length - 4;
+  return `(
+    p.name ILIKE $${start} ESCAPE '\\'
+    OR p.mrn ILIKE $${start + 1} ESCAPE '\\'
+    OR h.name ILIKE $${start + 2} ESCAPE '\\'
+    OR COALESCE(v.hotel_room_no, '') ILIKE $${start + 3} ESCAPE '\\'
+    OR COALESCE(t.chief_complaint, '') ILIKE $${start + 4} ESCAPE '\\'
+  )`;
 }
 
 const caseFocuses = [

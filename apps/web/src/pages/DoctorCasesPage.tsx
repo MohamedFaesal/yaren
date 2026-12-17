@@ -307,7 +307,7 @@ export function DoctorCasesPage({ token, actor }: { token: string; actor: User }
   const underObservation = summary.under_observation ?? nursePatients.filter((item) => item.monitoringStatus === "in_progress").length;
   const attentionItems = result.attention ?? [];
   const needsAttention = summary.needs_attention || attentionItems.length;
-  const queueTotal = summary.waiting + summary.consultation_in_progress + summary.waiting_for_investigation + summary.closed;
+  const queueTotal = summary.all_cases ?? summary.waiting + summary.consultation_in_progress + summary.waiting_for_investigation + summary.closed;
 
   const unviewedNurseRecords = nursePatients.filter((item) => unviewedSince(item)).length;
 
