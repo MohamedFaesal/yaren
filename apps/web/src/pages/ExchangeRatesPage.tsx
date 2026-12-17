@@ -60,7 +60,7 @@ export function ExchangeRatesPage({ token, actor }: { token: string; actor: User
     <Page
       title="Exchange Rates"
       description="Clinic rates used to convert payments into the invoice currency. Each payment keeps the rate it used."
-      crumbs={[{ label: "System" }, { label: "Exchange Rates" }]}
+      crumbs={[{ label: "Billing" }, { label: "Exchange Rates" }]}
       action={canRefresh ? (
         <button type="button" className={secondary} disabled={syncing} onClick={() => void syncNow()}>
           {syncing ? "Refreshing…" : "Refresh now"}

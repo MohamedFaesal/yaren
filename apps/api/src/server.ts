@@ -16,6 +16,7 @@ import { registerPatients } from "./modules/patients.js";
 import { registerAppointments } from "./modules/appointments.js";
 import { registerVisitRecord } from "./modules/visit-record.js";
 import { registerBilling } from "./modules/billing.js";
+import { registerBillingLists } from "./modules/billing-lists.js";
 import { registerDocuments } from "./modules/documents.js";
 import { registerTriage } from "./modules/triage.js";
 import { registerTourism } from "./modules/tourism.js";
@@ -73,6 +74,7 @@ export async function buildServer() {
   registerAppointments(app, pool);
   registerVisitRecord(app, pool);
   registerBilling(app, pool);
+  registerBillingLists(app, pool);
   registerDocuments(app, pool);
   registerTriage(app, pool);
   registerTourism(app);

@@ -1038,7 +1038,7 @@ function shiftWhere(where: { sql: string; params: unknown[] }, by: number) {
   };
 }
 
-function clinicResourceWhere(access: Access, resource: "invoice" | "payment", alias: string, paramIndex: number) {
+export function clinicResourceWhere(access: Access, resource: "invoice" | "payment", alias: string, paramIndex: number) {
   if (access.bypass) return { sql: "TRUE", params: [] as unknown[] };
   const grants = access.grants.filter((grant) => grant.resource === resource && grant.action === "view");
   if (grants.length === 0) return { sql: "FALSE", params: [] as unknown[] };

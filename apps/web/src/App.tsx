@@ -38,6 +38,7 @@ import { DoctorCasesPage } from "./pages/DoctorCasesPage";
 import { EncounterPage } from "./pages/EncounterPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { ExchangeRatesPage } from "./pages/ExchangeRatesPage";
+import { InvoicesPage, PaymentsPage as BillingPaymentsPage } from "./pages/BillingListsPage";
 import { ServicesPage } from "./pages/ServicesPage";
 import { MedicationsPage } from "./pages/MedicationsPage";
 import { VisitFormPage } from "./pages/VisitFormPage";
@@ -169,6 +170,8 @@ export function App() {
           <Route path="/activity" element={<ActivityPage token={session.token} />} />
           <Route path="/settings" element={<SettingsPage token={session.token} />} />
           <Route path="/exchange-rates" element={<ExchangeRatesPage token={session.token} actor={session.user} />} />
+          <Route path="/invoices" element={<InvoicesPage token={session.token} actor={session.user} />} />
+          <Route path="/payments" element={<BillingPaymentsPage token={session.token} actor={session.user} />} />
           <Route path="/services" element={<ServicesPage token={session.token} actor={session.user} />} />
           <Route path="/medications" element={<MedicationsPage token={session.token} actor={session.user} />} />
           <Route path="/roles" element={<RolesPage token={session.token} actor={session.user} />} />
@@ -274,6 +277,11 @@ function AppShell({
             <NavLink to="/services" className={navClass}><PriceIcon />Clinic Services</NavLink>
             <NavLink to="/medications" className={navClass}><MedicationIcon />Medications</NavLink>
           </NavSection>
+          <NavSection title="Billing" show={canAct(user, "invoice", "view") || canAct(user, "payment", "view") || canAct(user, "finance", "update")}>
+            {canAct(user, "invoice", "view") ? <NavLink to="/invoices" className={navClass}><InvoiceIcon />Invoices</NavLink> : null}
+            {canAct(user, "payment", "view") ? <NavLink to="/payments" className={navClass}><PaymentIcon />Payments</NavLink> : null}
+            {canAct(user, "invoice", "view") || canAct(user, "finance", "update") ? <NavLink to="/exchange-rates" className={navClass}><RatesIcon />Exchange rates</NavLink> : null}
+          </NavSection>
           <NavSection
             title="Network"
             show={canAct(user, "hotel", "view") || canAct(user, "clinic", "view") || canAct(user, "hospital", "view") || canAct(user, "lab", "view")}
@@ -290,10 +298,9 @@ function AppShell({
             {canAct(user, "user", "view") ? <NavLink to="/users" className={navClass}><UsersIcon />Users</NavLink> : null}
             {canAct(user, "role", "view") ? <NavLink to="/roles" className={navClass}><RolesIcon />Roles</NavLink> : null}
           </NavSection>
-          <NavSection title="System" show={canAct(user, "activity", "view") || canManageSettings(user) || canAct(user, "invoice", "view") || canAct(user, "finance", "update")}>
+          <NavSection title="System" show={canAct(user, "activity", "view") || canManageSettings(user)}>
             {canAct(user, "activity", "view") ? <NavLink to="/activity" className={navClass}><ActivityIcon />Activity</NavLink> : null}
             {canManageSettings(user) ? <NavLink to="/settings" className={navClass}><SettingsIcon />General settings</NavLink> : null}
-            {canAct(user, "invoice", "view") || canAct(user, "finance", "update") ? <NavLink to="/exchange-rates" className={navClass}><RatesIcon />Exchange rates</NavLink> : null}
           </NavSection>
           <NavSection title="Mockups">
             <NavLink to="/mockups/shareholder/dashboard" className={() => navClass({ isActive: pathname.startsWith("/mockups/shareholder") })}><MockupIcon />Shareholder Portal</NavLink>
@@ -738,7 +745,7 @@ function heading(pathname: string) {
     }
     return "Patient";
   }
-  const sectionNames: Record<string, string> = { "exchange-rates": "Exchange rates", users: "Users", hotels: "Hotels", hospitals: "Hospitals", labs: "Laboratories", clinics: "Clinics", visits: "Visits" };
+  const sectionNames: Record<string, string> = { "exchange-rates": "Exchange rates", invoices: "Invoices", payments: "Payments", users: "Users", hotels: "Hotels", hospitals: "Hospitals", labs: "Laboratories", clinics: "Clinics", visits: "Visits" };
   const name = sectionNames[section] ?? (section ? section.charAt(0).toUpperCase() + section.slice(1) : section);
   if (!id) return name;
   if (id === "new") return `New ${name.slice(0, -1).toLowerCase()}`;
@@ -760,6 +767,14 @@ function RolesIcon() {
 
 function MockupIcon() {
   return <Icon><rect x="3" y="4" width="18" height="14" rx="2" /><path d="M3 8h18" /><path d="M8 21h8" /><path d="M7 12h4M7 15h7" /></Icon>;
+}
+
+function InvoiceIcon() {
+  return <Icon><path d="M6 3h9l3 3v15l-2-1.5L14 21l-2-1.5L10 21l-2-1.5L6 21z" /><path d="M9 9h6" /><path d="M9 13h6" /><path d="M9 17h3" /></Icon>;
+}
+
+function PaymentIcon() {
+  return <Icon><rect x="3" y="6" width="18" height="12" rx="2" /><path d="M3 10h18" /><path d="M7 15h3" /></Icon>;
 }
 
 function RatesIcon() {

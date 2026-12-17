@@ -19,7 +19,7 @@ import { ConfirmDialog, SearchSelect, field, fieldInvalid, label, messageOf, pri
 
 export type BillingTab = "invoice" | "payments" | "attachments";
 
-const methodLabels: Record<PaymentMethod, string> = {
+export const methodLabels: Record<PaymentMethod, string> = {
   cash: "Cash",
   credit_card: "Credit Card",
   debit_card: "Debit Card",
@@ -28,7 +28,7 @@ const methodLabels: Record<PaymentMethod, string> = {
   other: "Other",
 };
 
-const statusLook: Record<InvoicePaymentStatus, { text: string; tone: string }> = {
+export const statusLook: Record<InvoicePaymentStatus, { text: string; tone: string }> = {
   draft: { text: "Draft", tone: "bg-surface-3 text-muted-strong" },
   unpaid: { text: "Unpaid", tone: "bg-danger-soft text-danger" },
   partially_paid: { text: "Partially Paid", tone: "bg-warning-soft text-warning" },

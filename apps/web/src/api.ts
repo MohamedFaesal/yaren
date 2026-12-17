@@ -1602,6 +1602,75 @@ export type PatientPmiPayment = {
   visit_id: string;
 };
 
+/** A row on the Invoices page. */
+export type InvoiceListItem = {
+  id: string;
+  invoice_number: string;
+  status: "draft" | "issued" | "settled" | "void";
+  payment_status: InvoicePaymentStatus;
+  currency: string;
+  total: number;
+  paid: number;
+  outstanding: number;
+  written_off: number;
+  visits_linked: number;
+  visit_number: string;
+  patient_id: string;
+  patient_name: string;
+  patient_mrn: string;
+  clinic_id: string;
+  clinic_name: string;
+  created_at: string;
+  issued_at: string | null;
+};
+
+export type InvoiceListPage = {
+  items: InvoiceListItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  /** Counts per status for the search and dates, whichever status is chosen. */
+  summary: Record<"all" | InvoicePaymentStatus, number>;
+  outstanding: { currency: string; amount: number }[];
+};
+
+/** A row on the Payments page. */
+export type PaymentListItem = {
+  id: string;
+  payment_number: string;
+  amount: number;
+  currency: string;
+  eur_amount: number;
+  method: PaymentMethod;
+  reference: string;
+  status: "recorded" | "voided";
+  received_at: string;
+  voided_at: string | null;
+  void_reason: string;
+  received_by_name: string;
+  invoice_id: string;
+  invoice_number: string;
+  invoice_currency: string;
+  visit_number: string;
+  patient_id: string;
+  patient_name: string;
+  patient_mrn: string;
+  clinic_id: string;
+  clinic_name: string;
+};
+
+export type PaymentListPage = {
+  items: PaymentListItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  /** Counts per status for the search, dates and method, whichever status is chosen. */
+  summary: { all: number; recorded: number; voided: number };
+  /** Recorded payments per currency, with their value in euros. */
+  received: { currency: string; amount: number; eur_amount: number }[];
+  received_eur: number;
+};
+
 export type PatientPmiDocument = {
   id: string;
   visit_id: string | null;
