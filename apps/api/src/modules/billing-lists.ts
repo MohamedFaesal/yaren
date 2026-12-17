@@ -14,6 +14,8 @@ import { clinicResourceWhere } from "./patients.js";
 const invoiceStatuses = ["draft", "unpaid", "partially_paid", "paid", "settled", "void"] as const;
 const paymentStatuses = ["recorded", "voided"] as const;
 const paymentMethods = ["cash", "credit_card", "debit_card", "bank_transfer", "online", "other"] as const;
+/** The most rows one CSV export returns. */
+const exportLimit = 5000;
 
 export function registerBillingLists(app: FastifyInstance, pool: pg.Pool) {
   app.get("/api/invoices", { preHandler: authenticate }, async (request) => {
@@ -183,14 +185,16 @@ function readListQuery(raw: unknown, statuses: readonly string[]): ListQuery {
   const text = (key: string) => (typeof source[key] === "string" ? (source[key] as string).trim() : "");
   const page = Number(text("page") || "1");
   const pageSize = Number(text("page_size") || "20");
+  // An export asks for every matching row at once, up to exportLimit.
+  const maxPageSize = text("export") === "1" ? exportLimit : 100;
   const q = text("q");
   const status = text("status");
   const clinicId = text("clinic_id");
   const from = text("from");
   const to = text("to");
   if (!Number.isInteger(page) || page < 1) throw new ApplicationError(422, "invalid_query", "Page must be 1 or greater");
-  if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) {
-    throw new ApplicationError(422, "invalid_query", "Page size must be between 1 and 100");
+  if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > maxPageSize) {
+    throw new ApplicationError(422, "invalid_query", `Page size must be between 1 and ${maxPageSize}`);
   }
   if (q.length > 200) throw new ApplicationError(422, "invalid_query", "Search is too long");
   if (status && !statuses.includes(status)) throw new ApplicationError(422, "invalid_query", "Unknown status");

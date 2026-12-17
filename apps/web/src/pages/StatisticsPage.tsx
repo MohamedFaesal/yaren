@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { downloadCsv, type CsvCell } from "../csv";
 import { useSearchParams } from "react-router";
 import {
   api,
@@ -592,7 +593,6 @@ function TableCard({ table, fileName }: { table: StatisticsTable; fileName: stri
 
 /* ───────────────────────── CSV export ───────────────────────── */
 
-type CsvCell = string | number | null | undefined;
 
 function trendRows(trend: StatisticsResult["trends"][number], range: StatisticsResult["range"]): CsvCell[][] {
   const withPrevious = range.compare && trend.kind === "line";
@@ -611,20 +611,6 @@ function breakdownRows(breakdown: StatisticsBreakdown): CsvCell[][] {
 
 function tableRows(table: StatisticsTable): CsvCell[][] {
   return [table.columns.map((column) => column.label), ...table.rows.map((row) => table.columns.map((column) => row[column.key]))];
-}
-
-function downloadCsv(fileName: string, rows: CsvCell[][]) {
-  const escape = (value: CsvCell) => {
-    const text = value == null ? "" : String(value);
-    return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-  };
-  const blob = new Blob([`\uFEFF${rows.map((row) => row.map(escape).join(",")).join("\r\n")}`], { type: "text/csv;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = fileName;
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function CsvButton({ onClick }: { onClick: () => void }) {

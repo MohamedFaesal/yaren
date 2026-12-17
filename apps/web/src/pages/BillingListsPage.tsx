@@ -9,8 +9,10 @@ import {
   type User,
 } from "../api";
 import { useActiveClinic } from "../ClinicWorkspace";
+import { downloadCsv, type CsvCell } from "../csv";
+import { useToast } from "../toast";
 import { methodLabels, money, statusLook, type BillingTab } from "./BillingSection";
-import { DataTable, Filters, Page, SearchSelect, field, label, messageOf, secondary, th } from "./ui";
+import { DataTable, Filters, Page, SearchSelect, field, label, messageOf, primary, secondary, th } from "./ui";
 import { VisitRecordWindow } from "./VisitRecordWindow";
 
 /*
@@ -19,6 +21,8 @@ import { VisitRecordWindow } from "./VisitRecordWindow";
  */
 
 const pageSize = 20;
+/** The most rows one CSV export holds; the server refuses more. */
+const exportLimit = 5000;
 
 const invoiceChips: { value: "" | InvoicePaymentStatus; label: string }[] = [
   { value: "", label: "All" },
@@ -46,6 +50,7 @@ export function InvoicesPage({ token }: { token: string; actor: User }) {
       title="Invoices"
       description="Every invoice across your clinics, newest first. Open one to see its items, payments and attachments."
       crumbs={[{ label: "Billing" }, { label: "Invoices" }]}
+      action={<ExportButton list={list} noun="invoices" toRows={invoiceRows} />}
     >
       {error ? <p className="mb-4 text-sm text-danger">{error}</p> : null}
       <ListFilters list={list} placeholder="Invoice no., patient, MRN, or visit no." />
@@ -155,6 +160,7 @@ export function PaymentsPage({ token }: { token: string; actor: User }) {
       title="Payments"
       description="Every payment received across your clinics, newest first. Open one to see its invoice."
       crumbs={[{ label: "Billing" }, { label: "Payments" }]}
+      action={<ExportButton list={list} noun="payments" toRows={paymentRows} />}
     >
       {error ? <p className="mb-4 text-sm text-danger">{error}</p> : null}
       <ListFilters list={list} placeholder="Payment no., invoice no., patient, MRN, or reference">
@@ -269,6 +275,58 @@ export function PaymentsPage({ token }: { token: string; actor: User }) {
   );
 }
 
+function invoiceRows(page: InvoiceListPage): CsvCell[][] {
+  return [
+    ["Invoice No.", "Date", "Status", "Patient", "MRN", "Clinic", "Visit No.", "Visits", "Currency", "Total", "Paid", "Written off", "Outstanding"],
+    ...page.items.map((item) => [
+      item.invoice_number,
+      csvWhen(item.issued_at ?? item.created_at),
+      (statusLook[item.payment_status] ?? statusLook.unpaid).text,
+      item.patient_name,
+      item.patient_mrn,
+      item.clinic_name,
+      item.visit_number,
+      item.visits_linked,
+      item.currency,
+      item.total,
+      item.paid,
+      item.written_off,
+      item.outstanding,
+    ]),
+  ];
+}
+
+function paymentRows(page: PaymentListPage): CsvCell[][] {
+  return [
+    ["Payment No.", "Date", "Status", "Patient", "MRN", "Clinic", "Invoice No.", "Visit No.", "Amount", "Currency", "Amount in EUR", "Method", "Reference", "Received by", "Voided on", "Void reason"],
+    ...page.items.map((item) => [
+      item.payment_number,
+      csvWhen(item.received_at),
+      item.status === "recorded" ? "Paid" : "Voided",
+      item.patient_name,
+      item.patient_mrn,
+      item.clinic_name,
+      item.invoice_number,
+      item.visit_number,
+      item.amount,
+      item.currency,
+      item.eur_amount,
+      methodLabels[item.method] ?? item.method,
+      item.reference,
+      item.received_by_name,
+      item.voided_at ? csvWhen(item.voided_at) : "",
+      item.void_reason,
+    ]),
+  ];
+}
+
+/** "2026-12-18 14:05" in the viewer's time, which spreadsheets read as a date. */
+function csvWhen(value: string) {
+  const date = new Date(value);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 const emptyInvoices: InvoiceListPage = {
   items: [],
   total: 0,
@@ -317,15 +375,22 @@ function useBillingList<T extends { total: number; page: number }, S extends str
     setPage(1);
   }, [clinicId]);
 
-  useEffect(() => {
-    const id = ++requestId.current;
-    const params = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
+  const filterParams = () => {
+    const params = new URLSearchParams();
     if (search) params.set("q", search);
     if (status) params.set("status", status);
     if (from) params.set("from", from);
     if (to) params.set("to", to);
     if (method) params.set("method", method);
     if (clinicId) params.set("clinic_id", clinicId);
+    return params;
+  };
+
+  useEffect(() => {
+    const id = ++requestId.current;
+    const params = filterParams();
+    params.set("page", String(page));
+    params.set("page_size", String(pageSize));
     setLoading(true);
     setError(null);
     api<T>(`${path}?${params}`, {}, token)
@@ -365,6 +430,14 @@ function useBillingList<T extends { total: number; page: number }, S extends str
     page,
     setPage,
     reload: () => setReloadKey((key) => key + 1),
+    /** Every row that matches the filters, up to exportLimit, for the CSV. */
+    fetchAll: () => {
+      const params = filterParams();
+      params.set("export", "1");
+      params.set("page", "1");
+      params.set("page_size", String(exportLimit));
+      return api<T>(`${path}?${params}`, {}, token);
+    },
     filtersActive: Boolean(search || from || to || method || status),
   };
 }
@@ -397,6 +470,59 @@ function ListFilters({ list, placeholder, children }: { list: BillingList; place
       {children}
     </Filters>
   );
+}
+
+function ExportButton<T extends { total: number }>({
+  list,
+  noun,
+  toRows,
+}: {
+  list: { result: { total: number }; from: string; to: string; fetchAll: () => Promise<T> };
+  noun: "invoices" | "payments";
+  toRows: (page: T) => CsvCell[][];
+}) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const empty = list.result.total === 0;
+
+  async function run() {
+    setBusy(true);
+    try {
+      const page = await list.fetchAll();
+      const rows = toRows(page);
+      const dates = list.from || list.to ? `${list.from || "start"}_to_${list.to || "today"}` : todayStamp();
+      downloadCsv(`${noun}-${dates}.csv`, rows);
+      const count = rows.length - 1;
+      if (page.total > count) {
+        toast.error("Only part of the list was saved", `The CSV holds the newest ${count.toLocaleString("en-US")} of ${page.total.toLocaleString("en-US")} ${noun}. Narrow the dates to save the rest.`);
+      } else {
+        toast.success("CSV downloaded", `${count.toLocaleString("en-US")} ${count === 1 ? noun.slice(0, -1) : noun} saved.`);
+      }
+    } catch (caught) {
+      toast.error("Couldn't download the CSV", messageOf(caught));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      className={`${primary} disabled:opacity-50`}
+      disabled={busy || empty}
+      title={empty ? `No ${noun} to download` : `Download the ${noun} that match the filters`}
+      onClick={run}
+    >
+      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 4v11" /><path d="M7.5 10.5 12 15l4.5-4.5" /><path d="M5 19h14" /></svg>
+      {busy ? "Preparing…" : "Download CSV"}
+    </button>
+  );
+}
+
+function todayStamp() {
+  const date = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
 function MoneyStrip({ loading, title, empty, amounts, note }: { loading: boolean; title: string; empty: string; amounts: string[]; note?: string }) {
