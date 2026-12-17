@@ -1694,13 +1694,22 @@ export type RegistrarDashboard = {
 export type AppNotification = {
   visit_id: string;
   patient_id: string;
-  kind: "waiting_for_triage" | "to_doctor" | "nurse_record";
+  kind:
+    | "waiting_for_triage"
+    | "to_doctor"
+    | "nurse_record"
+    | "to_nurse"
+    | "doctor_note"
+    | "to_lab"
+    | "results_ready"
+    | "pending_payment";
   title: string;
   body: string;
   clinic_name: string;
   created_at: string;
   read: boolean;
   href: string;
+  priority: "critical" | "normal";
 };
 
 export type NotificationList = {

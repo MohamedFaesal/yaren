@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link } from "react-router";
 import { api, type Clinic, type MedicalService, type Patient, type PatientMatch, type PatientVisit, type User } from "../api";
 import { canAct } from "../access";
 import { useActiveClinic } from "../ClinicWorkspace";
@@ -54,7 +54,22 @@ const relationshipOptions = [
 ];
 
 export function RegisterPage({ token, actor }: { token: string; actor: User }) {
-  const navigate = useNavigate();
+  // A new key remounts the form, so every field and attachment starts empty again.
+  const [round, setRound] = useState(0);
+  return (
+    <RegisterForm
+      key={round}
+      token={token}
+      actor={actor}
+      onRegistered={() => {
+        setRound((value) => value + 1);
+        window.scrollTo({ top: 0 });
+      }}
+    />
+  );
+}
+
+function RegisterForm({ token, actor, onRegistered }: { token: string; actor: User; onRegistered: () => void }) {
   const toast = useToast();
   const fields = useFieldErrors();
   const [passport, setPassport] = useState("");
@@ -249,7 +264,7 @@ export function RegisterPage({ token, actor }: { token: string; actor: User }) {
           ? `A visit was added for ${created.patient.name}.`
           : `${created.patient.name} was registered with a new visit.`,
       );
-      navigate(`/visits/${created.visit.visit_number}`);
+      onRegistered();
     } catch (caught) {
       const message = messageOf(caught);
       const mapped = fields.applyServerMessage(message);

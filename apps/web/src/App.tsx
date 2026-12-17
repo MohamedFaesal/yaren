@@ -270,7 +270,6 @@ function AppShell({
             ) : null}
             {canSeeDoctorCases(user) ? <DoctorCasesNavLink token={token} pathname={pathname} /> : null}
             {canSeeMonitoringHistory(user) ? <NavLink to="/patients/monitoring-history" className={navClass}><MonitorIcon />Monitoring History</NavLink> : null}
-            {canAct(user, "visit", "view") ? <NavLink to="/patients/visits" className={navClass}><VisitsIcon />Visits</NavLink> : null}
             {canAct(user, "patient", "view") ? <NavLink to="/patients" end className={navClass}><PatientsIcon />Patients</NavLink> : null}
             <NavLink to="/services" className={navClass}><PriceIcon />Clinic Services</NavLink>
             <NavLink to="/medications" className={navClass}><MedicationIcon />Medications</NavLink>
@@ -821,10 +820,6 @@ function PriceIcon() {
 
 function MonitorIcon() {
   return <Icon><rect x="3" y="5" width="18" height="12" rx="2" /><path d="M8 21h8" /><path d="M12 17v4" /><path d="M7 11h2l1.5-3 2 6 1.5-3H17" /></Icon>;
-}
-
-function VisitsIcon() {
-  return <Icon><rect x="4" y="5" width="16" height="15" rx="2" /><path d="M8 3v4" /><path d="M16 3v4" /><path d="M4 10h16" /><path d="M9 14h6" /></Icon>;
 }
 
 function ToDoctorIcon() {
