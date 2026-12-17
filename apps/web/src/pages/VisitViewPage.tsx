@@ -7,6 +7,7 @@ import { visitDocumentAccept, visitDocumentIssue, visitDocumentMeta, visitDocume
 import { EncounterDetailsPanel, InvestigationDetailsPanel, MonitoringDetailsPanel, TriageDetailsPanel } from "./VisitCarePanels";
 import { VisitRecordWindow } from "./VisitRecordWindow";
 import { AgeBadge, Card, ConfirmDialog, Detail, IconAction, Page, SecretValue, Section, Summary, formatWhen, messageOf, primary, secondary } from "./ui";
+import { ChangeNurseDialog, canChangeNurse, type NurseChangeTarget } from "./ChangeNurseDialog";
 
 type VisitTab = "details" | "workflow" | "triage" | "encounter" | "monitoring" | "investigations";
 
@@ -26,6 +27,7 @@ export function VisitViewPage({ token, actor }: { token: string; actor: User }) 
   const [uploadingType, setUploadingType] = useState<string | null>(null);
   const [fileError, setFileError] = useState<{ type: string; message: string } | null>(null);
   const [recordOpen, setRecordOpen] = useState(false);
+  const [handOver, setHandOver] = useState<NurseChangeTarget | null>(null);
   const canWrite = canAct(actor, "visit", "update", { ownerId: visit?.patient_added_by, clinicId: visit?.clinic_id })
     || canAct(actor, "visit", "create", { clinicId: visit?.clinic_id });
   const canDelete = canAct(actor, "visit", "delete", { ownerId: visit?.patient_added_by, clinicId: visit?.clinic_id });
@@ -68,6 +70,30 @@ export function VisitViewPage({ token, actor }: { token: string; actor: User }) 
       });
     return () => { cancelled = true; };
   }, [visit, token]);
+
+  const nurseTarget: NurseChangeTarget | null = visit ? {
+    patient_id: visit.patient_id,
+    visit_id: visit.id,
+    clinic_id: visit.clinic_id,
+    patient_name: visit.patient_name ?? "this patient",
+    status: visit.status ?? "",
+    assigned_nurse_id: visit.assigned_nurse_id,
+    assigned_nurse_name: visit.assigned_nurse_name,
+    assigned_doctor_id: visit.assigned_doctor_id,
+    patient_added_by: visit.patient_added_by,
+  } : null;
+  const canChangeVisitNurse = Boolean(nurseTarget && canChangeNurse(actor, nurseTarget));
+
+  async function nurseChanged(nurseName: string) {
+    if (!visit) return;
+    setHandOver(null);
+    toast.success("Nurse changed", `${visit.patient_name ?? "The patient"} is now assigned to ${nurseName}.`);
+    try {
+      setVisit(await api<PatientVisit>(`/api/patients/${visit.patient_id}/visits/${visit.id}`, {}, token));
+    } catch (caught) {
+      setError(messageOf(caught));
+    }
+  }
 
   async function markPendingPayment() {
     if (!visit) return;
@@ -183,11 +209,15 @@ export function VisitViewPage({ token, actor }: { token: string; actor: User }) 
               <VisitStatuses status={visit.status} monitoring={visit.monitoring_status} phase={visit.investigation_phase} />,
               visitTypeLabel(visit.visit_type),
               visit.assigned_doctor_name ? `Doctor: ${visit.assigned_doctor_name}` : null,
+              visit.assigned_nurse_name ? `Nurse: ${visit.assigned_nurse_name}` : null,
               visit.patient_age_at_visit != null ? <AgeBadge age={visit.patient_age_at_visit} /> : "Age unknown",
               visit.clinic_name,
               visit.hotel_room_no ? <SecretValue value={`Room ${visit.hotel_room_no}`} /> : "Room not set",
               canAct(actor, "triage", "view", { ownerId: visit.patient_added_by, clinicId: visit.clinic_id })
                 ? <Link className={`${secondary} h-8 px-3 py-0 text-xs`} to="/patients/triage">Open nurse dashboard</Link>
+                : null,
+              canChangeVisitNurse
+                ? <button type="button" className={`${secondary} h-8 px-3 py-0 text-xs`} onClick={() => setHandOver(nurseTarget)}>Change nurse</button>
                 : null,
               (visit.status === "to_doctor" || visit.status === "consultation_in_progress" || visit.status === "seen" || visit.status === "waiting_for_investigation" || visit.status === "under_nursing_care" || visit.status === "encounter_complete" || visit.status === "referred" || visit.status === "pending_payment") && (actor.type === "super-admin" || actor.type === "admin" || actor.role === "Doctor")
                 ? <Link className={`${secondary} h-8 px-3 py-0 text-xs`} to={`/patients/to-doctor/${visit.visit_number}/encounter`}>{visit.status === "consultation_in_progress" ? "Resume Encounter" : visit.status === "to_doctor" ? "Start encounter" : "View encounter"}</Link>
@@ -202,6 +232,7 @@ export function VisitViewPage({ token, actor }: { token: string; actor: User }) 
           />
         </div>
       ) : null}
+      <ChangeNurseDialog token={token} target={handOver} onClose={() => setHandOver(null)} onChanged={(name) => void nurseChanged(name)} />
       <ConfirmDialog
         open={confirmOpen}
         title="Delete this visit?"

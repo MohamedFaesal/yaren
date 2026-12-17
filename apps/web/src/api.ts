@@ -385,6 +385,8 @@ export type PatientVisit = {
   status_changed_at?: string;
   assigned_doctor_id?: string | null;
   assigned_doctor_name?: string | null;
+  assigned_nurse_id?: string | null;
+  assigned_nurse_name?: string | null;
   patient_age_at_visit?: number | null;
   patient_added_by?: string;
   patient_name?: string;
@@ -901,6 +903,8 @@ export type NursingCareItem = {
   nursing_plan_status: NursingPlanStatus;
   monitoring_status: MonitoringStatus;
   status_changed_at: string | null;
+  assigned_nurse_id: string | null;
+  assigned_nurse_name: string | null;
   clinic_name: string;
   hotel_name: string;
   patient_name: string;

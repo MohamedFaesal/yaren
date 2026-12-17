@@ -102,6 +102,7 @@ const visitColumns = `v.id, v.visit_number, v.patient_id, v.passport_number, v.p
   p.nationality AS patient_nationality,
   v.clinic_id, c.name AS clinic_name, h.name AS hotel_name,
   v.status, v.monitoring_status, ${investigationPhaseSql("v")} AS investigation_phase, v.status_changed_at, v.assigned_doctor_id, d.name AS assigned_doctor_name,
+  v.assigned_nurse_id, (SELECT n.name FROM users n WHERE n.id = v.assigned_nurse_id) AS assigned_nurse_name,
   v.scheduled_at, v.appointment_number, v.appointment_notify,
   EXTRACT(YEAR FROM age((v.created_at AT TIME ZONE 'UTC')::date, p.birthdate))::int AS patient_age_at_visit,
   v.referral_note, v.referred_at, v.referred_hospital_id,

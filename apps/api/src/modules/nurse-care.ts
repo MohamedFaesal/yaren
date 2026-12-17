@@ -8,6 +8,7 @@ import { can, canList, loadAccess, workspaceClinicOptionsWhere } from "../permis
 import { changed, noteActivity } from "./activity.js";
 import { loadSavedEncounter } from "./encounters.js";
 import { assertReferralHospital } from "./hospitals.js";
+import { assertNurseForClinic } from "./triage.js";
 
 type Db = pg.Pool | pg.PoolClient;
 
@@ -162,6 +163,7 @@ export function registerNurseCare(app: FastifyInstance, pool: pg.Pool) {
       `SELECT * FROM (
          SELECT v.id AS visit_id, v.patient_id, v.clinic_id, v.hotel_room_no, v.status,
                 e.nursing_status AS nursing_plan_status, v.monitoring_status, v.status_changed_at,
+                v.assigned_nurse_id, (SELECT n.name FROM users n WHERE n.id = v.assigned_nurse_id) AS assigned_nurse_name,
                 c.name AS clinic_name, h.name AS hotel_name,
                 p.name AS patient_name, p.mrn AS patient_mrn, p.gender AS patient_gender, p.nationality AS patient_nationality,
                 EXTRACT(YEAR FROM age((v.created_at AT TIME ZONE 'UTC')::date, p.birthdate))::int AS patient_age_at_visit,
@@ -183,6 +185,7 @@ export function registerNurseCare(app: FastifyInstance, pool: pg.Pool) {
          UNION ALL
          SELECT v.id AS visit_id, v.patient_id, v.clinic_id, v.hotel_room_no, v.status,
                 mp.status AS nursing_plan_status, v.monitoring_status, v.status_changed_at,
+                v.assigned_nurse_id, (SELECT n.name FROM users n WHERE n.id = v.assigned_nurse_id) AS assigned_nurse_name,
                 c.name AS clinic_name, h.name AS hotel_name,
                 p.name AS patient_name, p.mrn AS patient_mrn, p.gender AS patient_gender, p.nationality AS patient_nationality,
                 EXTRACT(YEAR FROM age((v.created_at AT TIME ZONE 'UTC')::date, p.birthdate))::int AS patient_age_at_visit,
@@ -926,6 +929,44 @@ export function registerNurseCare(app: FastifyInstance, pool: pg.Pool) {
     return { ok: true, id: savedId, position, observation_id: attachedObservationId };
   });
 
+  /** Hand the patient over to another nurse of the clinic. The new nurse is notified. */
+  app.patch("/api/patients/:patientId/visits/:visitId/nurse", { preHandler: authenticate }, async (request) => {
+    const { patientId, visitId } = request.params as { patientId: string; visitId: string };
+    const body = parse(z.object({ assigned_nurse_id: z.string().uuid({ error: "Choose a nurse" }) }), request.body);
+    const visit = await findVisit(pool, patientId, visitId);
+    if (!nurseChangeStatuses.includes(visit.status)) {
+      throw new ApplicationError(422, "invalid_status", "The nurse can only be changed while the patient is waiting for investigation or under nursing care");
+    }
+    // The assigned nurse, the assigned doctor or an admin; other nurses are refused.
+    await assertNurseUpdate(pool, request, visit, { allowAssignedDoctor: true });
+    const nurse = await assertNurseForClinic(pool, body.assigned_nurse_id, visit.clinic_id);
+    if (visit.assigned_nurse_id === nurse.id) {
+      return { ok: true, assigned_nurse_id: nurse.id, assigned_nurse_name: nurse.name };
+    }
+    const previous = visit.assigned_nurse_id
+      ? (await pool.query<{ name: string }>("SELECT name FROM users WHERE id = $1", [visit.assigned_nurse_id])).rows[0]?.name ?? null
+      : null;
+    const updated = await pool.query(
+      `UPDATE patient_visits
+       SET previous_nurse_id = assigned_nurse_id,
+           assigned_nurse_id = $2,
+           nurse_changed_at = now(),
+           updated_at = now()
+       WHERE id = $1 AND deleted_at IS NULL AND status = ANY($3::text[])`,
+      [visitId, nurse.id, nurseChangeStatuses],
+    );
+    if (updated.rowCount === 0) {
+      throw new ApplicationError(409, "invalid_status", "This visit changed while you were editing it. Reload and try again");
+    }
+    noteActivity(request, {
+      entity: "patient",
+      entityId: visit.patient_id,
+      summary: `Changed the nurse for ${visit.patient_name}`,
+      changes: [changed("Nurse", previous, nurse.name)].filter((item) => item !== null),
+    });
+    return { ok: true, assigned_nurse_id: nurse.id, assigned_nurse_name: nurse.name };
+  });
+
   app.post("/api/patients/:patientId/visits/:visitId/monitoring/note", { preHandler: authenticate }, async (request) => {
     const { patientId, visitId } = request.params as { patientId: string; visitId: string };
     const visit = await findVisit(pool, patientId, visitId);
@@ -1588,6 +1629,8 @@ function presentNursingCare(row: Record<string, unknown>) {
     nursing_plan_status: String(row.nursing_plan_status),
     monitoring_status: String(row.monitoring_status),
     status_changed_at: row.status_changed_at ? new Date(String(row.status_changed_at)).toISOString() : null,
+    assigned_nurse_id: typeof row.assigned_nurse_id === "string" ? row.assigned_nurse_id : null,
+    assigned_nurse_name: typeof row.assigned_nurse_name === "string" ? row.assigned_nurse_name : null,
     clinic_name: String(row.clinic_name),
     hotel_name: String(row.hotel_name),
     patient_name: String(row.patient_name),
@@ -1860,6 +1903,9 @@ function formatDurationDetail(value: number, unit: string) {
   const amount = Number.isInteger(value) ? String(value) : String(Math.round(value * 100) / 100);
   return `${amount} ${label}`;
 }
+
+/** Visit statuses in which the patient can be handed over to another nurse. */
+const nurseChangeStatuses = ["waiting_for_investigation", "under_nursing_care"];
 
 async function findVisit(pool: pg.Pool, patientId: string, visitId: string) {
   if (!isUuid(patientId) || !isUuid(visitId)) throw new ApplicationError(404, "not_found", "Visit was not found");

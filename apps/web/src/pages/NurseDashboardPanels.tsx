@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { ChangeNurseButton, type NurseChangeTarget } from "./ChangeNurseDialog";
 import { createPortal } from "react-dom";
 import {
   api,
@@ -58,12 +59,15 @@ export function NursingTasksPanel({
   now,
   busyId,
   onViewPlan,
+  nurseChange,
 }: {
   items: NursingCareItem[];
   loading?: boolean;
   now: number;
   busyId: string | null;
   onViewPlan: (item: NursingCareItem) => void;
+  /** When given, cards the user may hand over show a "Change nurse" button. */
+  nurseChange?: { allowed: (target: NurseChangeTarget) => boolean; open: (target: NurseChangeTarget) => void };
 }) {
   const visibleItems = items.filter((item) => (
     item.nursing_plan_status === "ordered"
@@ -97,6 +101,15 @@ export function NursingTasksPanel({
             const cancelledCount = group.plans.filter((plan) => plan.nursing_plan_status === "cancelled").length;
             const onlyCancelled = orderedCount + inProgressCount === 0 && cancelledCount > 0;
             const busy = group.plans.some((plan) => busyId === `${plan.visit_id}:${plan.plan_position}`);
+            const handOver: NurseChangeTarget = {
+                  patient_id: item.patient_id,
+                  visit_id: item.visit_id,
+                  clinic_id: item.clinic_id,
+                  patient_name: item.patient_name,
+                  status: item.status,
+                  assigned_nurse_id: item.assigned_nurse_id,
+                  assigned_nurse_name: item.assigned_nurse_name,
+                };
             return (
               <article
                 key={item.visit_id}
@@ -131,6 +144,7 @@ export function NursingTasksPanel({
                         {cancelledCount === 1 ? "Cancelled" : `${cancelledCount} cancelled`}
                       </span>
                     ) : null}
+                    {nurseChange?.allowed(handOver) ? <ChangeNurseButton onClick={() => nurseChange.open(handOver)} /> : null}
                   </div>
                 </div>
                 {group.plans.length > 1 ? (
@@ -223,6 +237,7 @@ export function SampleCollectionCard({
   onViewTests,
   onCollect,
   onSend,
+  nurseChange,
 }: {
   items: SampleCollectionItem[];
   loading?: boolean;
@@ -231,6 +246,8 @@ export function SampleCollectionCard({
   onViewTests: (item: SampleCollectionItem) => void;
   onCollect: (item: SampleCollectionItem) => void;
   onSend: (item: SampleCollectionItem) => void;
+  /** When given, cards the user may hand over show a "Change nurse" button. */
+  nurseChange?: { allowed: (target: NurseChangeTarget) => boolean; open: (target: NurseChangeTarget) => void };
 }) {
   const toCollect = items.reduce((sum, item) => sum + item.collectable_count, 0);
   const toSend = items.reduce((sum, item) => sum + item.sendable_count, 0);
@@ -260,6 +277,15 @@ export function SampleCollectionCard({
             const waited = item.ordered_at ? Math.max(0, now - new Date(item.ordered_at).getTime()) : null;
             const labUrgent = item.highest_priority === "emergency" || item.highest_priority === "urgent";
             const collectFirst = item.collectable_count > 0;
+            const handOver: NurseChangeTarget = {
+                  patient_id: item.patient_id,
+                  visit_id: item.visit_id,
+                  clinic_id: item.clinic_id,
+                  patient_name: item.patient_name,
+                  status: item.status,
+                  assigned_nurse_id: item.assigned_nurse_id,
+                  assigned_nurse_name: item.assigned_nurse_name,
+                };
             return (
               <article
                 key={item.visit_id}
@@ -273,7 +299,10 @@ export function SampleCollectionCard({
                       {item.hotel_room_no ? ` · Room ${item.hotel_room_no}` : ""}
                     </p>
                   </div>
-                  <PriorityChip priority={item.case_priority} />
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <PriorityChip priority={item.case_priority} />
+                    {nurseChange?.allowed(handOver) ? <ChangeNurseButton onClick={() => nurseChange.open(handOver)} /> : null}
+                  </div>
                 </div>
                 <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
                   {item.collectable_count > 0 ? (
@@ -337,6 +366,7 @@ export function MonitoringPanel({
   token,
   onRecord,
   onChanged,
+  nurseChange,
 }: {
   items: MonitoringItem[];
   loading?: boolean;
@@ -344,6 +374,8 @@ export function MonitoringPanel({
   token: string;
   onRecord: (item: MonitoringItem) => void;
   onChanged: () => void;
+  /** When given, cards the user may hand over show a "Change nurse" button. */
+  nurseChange?: { allowed: (target: NurseChangeTarget) => boolean; open: (target: NurseChangeTarget) => void };
 }) {
   const [viewing, setViewing] = useState<{ item: MonitoringItem; tab: "readings" | "plan" } | null>(null);
   const sorted = [...items].sort((left, right) => {
@@ -386,6 +418,15 @@ export function MonitoringPanel({
               : (item.plans ?? []).length > 1
                 ? `${item.plans!.length} management plans`
                 : null;
+            const handOver: NurseChangeTarget = { ...{
+                  patient_id: item.patient_id,
+                  visit_id: item.visit_id,
+                  clinic_id: item.clinic_id,
+                  patient_name: item.patient_name,
+                  status: item.status,
+                  assigned_nurse_id: item.assigned_nurse_id,
+                  assigned_nurse_name: item.assigned_nurse_name,
+                }, assigned_doctor_id: item.assigned_doctor_id };
             return (
               <article
                 key={item.visit_id}
@@ -421,6 +462,7 @@ export function MonitoringPanel({
                       {monitoringStatusLabel(item.monitoring_status)}
                     </span>
                     <PriorityChip priority={item.case_priority} />
+                    {nurseChange?.allowed(handOver) ? <ChangeNurseButton onClick={() => nurseChange.open(handOver)} /> : null}
                   </div>
                 </div>
                 {item.monitoring_status === "in_progress" ? (

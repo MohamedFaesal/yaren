@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { ChangeNurseDialog, canChangeNurse, type NurseChangeTarget } from "./ChangeNurseDialog";
 import { Link, useSearchParams } from "react-router";
 import {
   api,
@@ -290,6 +291,12 @@ export function TriagePage({ token, actor }: { token: string; actor: User }) {
     const data = await api<TriageQueueResult>(`/api/triage/queue?${params}`, {}, token);
     setQueue(data);
   }
+
+  const [handOver, setHandOver] = useState<NurseChangeTarget | null>(null);
+  const nurseChange = useMemo(() => ({
+    allowed: (target: NurseChangeTarget) => canChangeNurse(actor, target),
+    open: setHandOver,
+  }), [actor]);
 
   async function changeDoctor() {
     if (!selected || selected.status !== "to_doctor" || !form.assigned_doctor_id) return;
@@ -755,6 +762,7 @@ export function TriagePage({ token, actor }: { token: string; actor: User }) {
           now={now}
           busyId={null}
           onViewPlan={setPlanModal}
+          nurseChange={nurseChange}
         />
         <SampleCollectionCard
           items={sampleItems}
@@ -764,6 +772,7 @@ export function TriagePage({ token, actor }: { token: string; actor: User }) {
           onViewTests={openTestsModal}
           onCollect={(item) => setBulkSample(item)}
           onSend={(item) => setSendLabPrompt({ item })}
+          nurseChange={nurseChange}
         />
         <MonitoringPanel
           items={monitorItems}
@@ -772,8 +781,20 @@ export function TriagePage({ token, actor }: { token: string; actor: User }) {
           token={token}
           onRecord={setMonitorModal}
           onChanged={refreshNursePanels}
+          nurseChange={nurseChange}
         />
       </div>
+
+      <ChangeNurseDialog
+        token={token}
+        target={handOver}
+        onClose={() => setHandOver(null)}
+        onChanged={(nurseName) => {
+          toast.success("Nurse changed", `${handOver?.patient_name ?? "The patient"} is now assigned to ${nurseName}.`);
+          setHandOver(null);
+          refreshNursePanels();
+        }}
+      />
 
       <ConfirmDialog
         open={bulkSample != null}

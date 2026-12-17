@@ -292,6 +292,8 @@ export function registerEncounters(app: FastifyInstance, pool: pg.Pool) {
         `UPDATE patient_visits
          SET status = $2,
              assigned_nurse_id = CASE WHEN $7::boolean THEN $3 ELSE assigned_nurse_id END,
+             nurse_changed_at = CASE WHEN $7::boolean THEN NULL ELSE nurse_changed_at END,
+             previous_nurse_id = CASE WHEN $7::boolean THEN NULL ELSE previous_nurse_id END,
              monitoring_status = CASE WHEN $4::boolean THEN 'in_progress' ELSE monitoring_status END,
              monitoring_started_at = CASE
                WHEN $4::boolean AND monitoring_status IS DISTINCT FROM 'in_progress' THEN now()
