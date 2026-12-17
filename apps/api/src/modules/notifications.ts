@@ -71,12 +71,17 @@ async function listNotices(pool: pg.Pool, user: Actor, clinicId: string | null) 
     filters.push("to_doctor", "nurse_record", "results_ready");
     items.push(...await doctorNotices(pool, user, access, clinicId, seesAll));
     items.push(...await nurseRecordNotices(pool, user, access, clinicId, seesAll));
-    items.push(...await resultsReadyNotices(pool, user, access, clinicId, seesAll));
+    items.push(...await resultsReadyNotices(pool, user, access, clinicId, seesAll, "doctor"));
   }
   if (seesAll || user.role === "Nurse") {
     filters.push("to_nurse", "doctor_note");
     items.push(...await toNurseNotices(pool, user, access, clinicId, seesAll));
     items.push(...await doctorNoteNotices(pool, user, access, clinicId, seesAll));
+    // Admins already get every result through the doctor branch above.
+    if (!seesAll) {
+      filters.push("results_ready");
+      items.push(...await resultsReadyNotices(pool, user, access, clinicId, false, "nurse"));
+    }
   }
   if (seesAll || user.role === "Lab Staff") {
     filters.push("to_lab");
@@ -238,7 +243,7 @@ const visitJoins = `FROM patient_visits v
      JOIN patients p ON p.id = v.patient_id
      JOIN clinics c ON c.id = v.clinic_id`;
 
-/** Doctor finished the encounter with "Send to Nurse": tell the nurse the doctor chose. */
+/** Doctor finished the encounter with "Send to Nurse": tell the nurse the doctor chose. Emergency cases sound the alarm. */
 async function toNurseNotices(pool: pg.Pool, user: Actor, access: Access, clinicId: string | null, seesAll: boolean) {
   const values: unknown[] = [user.sub];
   const clauses = [
@@ -252,6 +257,7 @@ async function toNurseNotices(pool: pg.Pool, user: Actor, access: Access, clinic
   scopeVisits(values, clauses, access, clinicId);
   const result = await pool.query(
     `SELECT ${visitColumns}, e.finished_at AS created_at, doctor.name AS actor_name,
+            e.case_priority = 'emergency' AS emergency,
             (r.read_at IS NOT NULL AND r.read_at >= e.finished_at) AS read
      ${visitJoins}
      JOIN patient_visit_encounters e ON e.visit_id = v.id
@@ -266,7 +272,10 @@ async function toNurseNotices(pool: pg.Pool, user: Actor, access: Access, clinic
   return result.rows.map((row) => present(row, "to_nurse"));
 }
 
-/** Doctor sent a monitoring note or new orders back to the nurse. Read once the nurse opens it. */
+/**
+ * Doctor sent a monitoring note or new orders back to the nurse. Read once the nurse opens it.
+ * A "deteriorating" assessment sounds the alarm.
+ */
 async function doctorNoteNotices(pool: pg.Pool, user: Actor, access: Access, clinicId: string | null, seesAll: boolean) {
   const values: unknown[] = [user.sub];
   const clauses = [
@@ -279,11 +288,12 @@ async function doctorNoteNotices(pool: pg.Pool, user: Actor, access: Access, cli
   scopeVisits(values, clauses, access, clinicId);
   const result = await pool.query(
     `SELECT ${visitColumns}, latest.doctor_noted_at AS created_at, doctor.name AS actor_name,
+            latest.doctor_assessment = 'deteriorating' AS emergency,
             (latest.nurse_viewed_at IS NOT NULL
               OR (r.read_at IS NOT NULL AND r.read_at >= latest.doctor_noted_at)) AS read
      ${visitJoins}
      JOIN LATERAL (
-       SELECT o.doctor_noted_at, o.nurse_viewed_at
+       SELECT o.doctor_noted_at, o.nurse_viewed_at, o.doctor_assessment
        FROM patient_visit_nurse_observations o
        WHERE o.visit_id = v.id AND o.doctor_noted_at IS NOT NULL
        ORDER BY o.doctor_noted_at DESC
@@ -333,16 +343,24 @@ async function toLabNotices(pool: pg.Pool, user: Actor, clinicId: string | null,
   return result.rows.map((row) => present(row, "to_lab"));
 }
 
-/** A lab uploaded a result: tell the doctor. Each new upload makes it unread again. */
-async function resultsReadyNotices(pool: pg.Pool, user: Actor, access: Access, clinicId: string | null, seesAll: boolean) {
+/** A lab uploaded a result: tell the visit's doctor or nurse. Each new upload makes it unread again. */
+async function resultsReadyNotices(
+  pool: pg.Pool,
+  user: Actor,
+  access: Access,
+  clinicId: string | null,
+  seesAll: boolean,
+  audience: "doctor" | "nurse",
+) {
+  const assigned = audience === "doctor" ? "v.assigned_doctor_id" : "v.assigned_nurse_id";
   const values: unknown[] = [user.sub];
   const clauses = [
     "v.deleted_at IS NULL",
     "p.deleted_at IS NULL",
     "v.status IN ('waiting_for_investigation', 'under_nursing_care')",
-    "v.assigned_doctor_id IS NOT NULL",
+    `${assigned} IS NOT NULL`,
   ];
-  if (!seesAll) clauses.push("v.assigned_doctor_id = $1");
+  if (!seesAll) clauses.push(`${assigned} = $1`);
   scopeVisits(values, clauses, access, clinicId);
   const result = await pool.query(
     `SELECT ${visitColumns}, res.uploaded_at AS created_at, res.ready, res.total,
@@ -362,7 +380,11 @@ async function resultsReadyNotices(pool: pg.Pool, user: Actor, access: Access, c
      LIMIT 40`,
     values,
   );
-  return result.rows.map((row) => present(row, "results_ready"));
+  return result.rows.map((row) => {
+    const notice = present(row, "results_ready");
+    // Nurses follow results on the Investigations page; doctors on their dashboard tab.
+    return audience === "nurse" ? { ...notice, href: "/patients/investigations" } : notice;
+  });
 }
 
 /** Clinics where this user may take payments, or null when they can't take any. */
@@ -469,6 +491,8 @@ function title(row: NoticeRow, kind: Kind) {
 
 function emergencyTitle(row: NoticeRow, kind: Kind) {
   if (kind === "nurse_record") return `Emergency readings for ${row.patient_name}`;
+  if (kind === "to_nurse") return `Emergency: ${row.patient_name} was sent for nursing care`;
+  if (kind === "doctor_note") return `${row.patient_name} is deteriorating: new doctor's note`;
   return `Emergency: ${row.patient_name} is waiting to be seen`;
 }
 
