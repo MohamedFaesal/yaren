@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { ChangeNurseDialog, canChangeNurse, type NurseChangeTarget } from "./ChangeNurseDialog";
+import { ChangeNurseDialog, canChangeNurse, canUpdateNursing, type NurseChangeTarget } from "./ChangeNurseDialog";
+import { ReadingsFrequencyDialog, readingIntervalLabel, type ReadingsTarget } from "./ReadingsFrequency";
 import { Link, useSearchParams } from "react-router";
 import {
   api,
@@ -296,6 +297,17 @@ export function TriagePage({ token, actor }: { token: string; actor: User }) {
   const nurseChange = useMemo(() => ({
     allowed: (target: NurseChangeTarget) => canChangeNurse(actor, target),
     open: setHandOver,
+  }), [actor]);
+
+  const [readingsTarget, setReadingsTarget] = useState<ReadingsTarget | null>(null);
+  const readingsChange = useMemo(() => ({
+    allowed: (target: NurseChangeTarget) => canUpdateNursing(actor, target),
+    open: (item: MonitoringItem) => setReadingsTarget({
+      patient_id: item.patient_id,
+      visit_id: item.visit_id,
+      patient_name: item.patient_name,
+      monitoring_interval_minutes: item.monitoring_interval_minutes ?? null,
+    }),
   }), [actor]);
 
   async function changeDoctor() {
@@ -782,9 +794,20 @@ export function TriagePage({ token, actor }: { token: string; actor: User }) {
           onRecord={setMonitorModal}
           onChanged={refreshNursePanels}
           nurseChange={nurseChange}
+          readings={readingsChange}
         />
       </div>
 
+      <ReadingsFrequencyDialog
+        token={token}
+        target={readingsTarget}
+        onClose={() => setReadingsTarget(null)}
+        onChanged={(minutes) => {
+          toast.success("Readings updated", `Readings for ${readingsTarget?.patient_name ?? "the patient"} are due every ${readingIntervalLabel(minutes)}.`);
+          setReadingsTarget(null);
+          refreshNursePanels();
+        }}
+      />
       <ChangeNurseDialog
         token={token}
         target={handOver}

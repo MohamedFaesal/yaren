@@ -955,6 +955,10 @@ export type MonitoringItem = {
   patient_age_at_visit: number | null;
   case_priority: CasePriority | null;
   ordered_services: MonitoringOrderedService[];
+  /** How often readings are due, in minutes; null when no frequency is set. */
+  monitoring_interval_minutes?: number | null;
+  /** When the next readings are due; null when no frequency is set. */
+  readings_due_at?: string | null;
   observations?: MonitoringObservation[];
   plans?: ManagementPlanRecord[];
 };
@@ -1706,7 +1710,8 @@ export type AppNotification = {
     | "doctor_note"
     | "to_lab"
     | "results_ready"
-    | "pending_payment";
+    | "pending_payment"
+    | "readings_due";
   title: string;
   body: string;
   clinic_name: string;

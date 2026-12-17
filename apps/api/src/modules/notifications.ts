@@ -4,6 +4,7 @@ import { z } from "zod";
 import { ApplicationError } from "@yaren/shared-kernel";
 import { authenticate, parse, type Actor } from "../http.js";
 import { canList, loadAccess, viewWhere, workspaceClinicOptionsWhere, type Access } from "../permissions.js";
+import { intervalLabel } from "./nurse-care.js";
 
 const kinds = [
   "waiting_for_triage",
@@ -14,6 +15,7 @@ const kinds = [
   "to_lab",
   "results_ready",
   "pending_payment",
+  "readings_due",
 ] as const;
 type Kind = (typeof kinds)[number];
 
@@ -77,6 +79,8 @@ async function listNotices(pool: pg.Pool, user: Actor, clinicId: string | null) 
     filters.push("to_nurse", "doctor_note");
     items.push(...await toNurseNotices(pool, user, access, clinicId, seesAll));
     items.push(...await doctorNoteNotices(pool, user, access, clinicId, seesAll));
+    filters.push("readings_due");
+    items.push(...await readingsDueNotices(pool, user, access, clinicId, seesAll));
     // Admins already get every result through the doctor branch above.
     if (!seesAll) {
       filters.push("results_ready");
@@ -333,6 +337,52 @@ async function doctorNoteNotices(pool: pg.Pool, user: Actor, access: Access, cli
   return result.rows.map((row) => present(row, "doctor_note"));
 }
 
+/** Readings this many minutes late sound the alarm. */
+const readingsLateMinutes = 15;
+
+/**
+ * Monitoring readings are due: tell the assigned nurse. Due = the latest reading (or the start of
+ * monitoring) plus the frequency; recording readings moves it on and clears the notice.
+ * Readings 15 minutes late sound the alarm, even if the due notice was already read.
+ */
+async function readingsDueNotices(pool: pg.Pool, user: Actor, access: Access, clinicId: string | null, seesAll: boolean) {
+  const values: unknown[] = [user.sub];
+  const clauses = [
+    "v.deleted_at IS NULL",
+    "p.deleted_at IS NULL",
+    "v.monitoring_status = 'in_progress'",
+    "v.monitoring_interval_minutes IS NOT NULL",
+    "v.assigned_nurse_id IS NOT NULL",
+    "due.at <= now()",
+  ];
+  if (!seesAll) clauses.push("v.assigned_nurse_id = $1");
+  scopeVisits(values, clauses, access, clinicId);
+  const result = await pool.query(
+    `SELECT ${visitColumns}, due.at AS created_at, v.monitoring_interval_minutes AS interval_minutes,
+            due.late_at <= now() AS emergency,
+            (r.read_at IS NOT NULL
+              AND r.read_at >= CASE WHEN due.late_at <= now() THEN due.late_at ELSE due.at END) AS read
+     ${visitJoins}
+     CROSS JOIN LATERAL (
+       SELECT base.at + make_interval(mins => v.monitoring_interval_minutes) AS at,
+              base.at + make_interval(mins => v.monitoring_interval_minutes + ${readingsLateMinutes}) AS late_at
+       FROM (
+         SELECT GREATEST(
+           v.monitoring_started_at,
+           (SELECT max(o.recorded_at) FROM patient_visit_nurse_observations o WHERE o.visit_id = v.id)
+         ) AS at
+       ) base
+     ) due
+     LEFT JOIN notification_reads r
+       ON r.user_id = $1 AND r.visit_id = v.id AND r.kind = 'readings_due'
+     WHERE ${clauses.join(" AND ")}
+     ORDER BY due.at DESC
+     LIMIT 40`,
+    values,
+  );
+  return result.rows.map((row) => present(row, "readings_due"));
+}
+
 /** Investigations sent to a lab and still waiting for a result: tell that lab's staff. */
 async function toLabNotices(pool: pg.Pool, user: Actor, clinicId: string | null, seesAll: boolean) {
   const values: unknown[] = [user.sub];
@@ -474,6 +524,8 @@ type NoticeRow = {
   created_at: string;
   read: boolean;
   emergency?: boolean | null;
+  /** readings_due only: how often readings are due, in minutes. */
+  interval_minutes?: number | null;
   /** to_doctor / to_nurse: the doctor or nurse was changed after the hand-off. */
   reassigned?: boolean | null;
   /** to_doctor / to_nurse: the reader is the one assigned (admins see everyone's). */
@@ -519,6 +571,7 @@ function title(row: NoticeRow, kind: Kind) {
     case "to_lab": return `${row.waiting === 1 ? "A sample" : `${row.waiting ?? 0} samples`} sent to the lab for ${name}`;
     case "results_ready": return `New result for ${name}`;
     case "pending_payment": return `${name} is ready to pay`;
+    case "readings_due": return `Readings due for ${name}`;
   }
 }
 
@@ -531,6 +584,7 @@ function emergencyTitle(row: NoticeRow, kind: Kind) {
   if ((kind === "to_doctor" || kind === "to_nurse") && row.reassigned) return `Emergency: ${row.patient_name} was ${assignedTo(row)}`;
   if (kind === "nurse_record") return `Emergency readings for ${row.patient_name}`;
   if (kind === "to_nurse") return `Emergency: ${row.patient_name} was sent for nursing care`;
+  if (kind === "readings_due") return `Readings overdue for ${row.patient_name}`;
   if (kind === "waiting_for_triage") return `${row.patient_name} has waited over ${triageOverdueMinutes} min for triage`;
   if (kind === "doctor_note") return `${row.patient_name} is deteriorating: new doctor's note`;
   return `Emergency: ${row.patient_name} is waiting to be seen`;
@@ -542,6 +596,7 @@ function detail(row: NoticeRow, kind: Kind) {
   if (kind === "to_lab" && row.lab_names) return row.lab_names;
   if (kind === "results_ready" && row.total) return `${row.ready ?? 0} of ${row.total} results ready`;
   if (kind === "pending_payment" && row.actor_name) return `Marked by ${row.actor_name}`;
+  if (kind === "readings_due" && row.interval_minutes) return `Every ${intervalLabel(Number(row.interval_minutes))}`;
   return null;
 }
 
@@ -554,6 +609,7 @@ function href(row: NoticeRow, kind: Kind) {
     case "doctor_note": return "/patients/triage";
     case "to_lab": return "/patients/lab-work";
     case "results_ready": return "/patients/to-doctor?tab=investigations";
+    case "readings_due": return "/patients/triage";
     case "pending_payment": return row.visit_number ? `/visits/${row.visit_number}` : `/patients/${row.patient_id}/visits/${row.visit_id}`;
   }
 }

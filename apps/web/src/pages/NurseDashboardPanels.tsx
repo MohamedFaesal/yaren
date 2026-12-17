@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { readingIntervalLabel } from "./ReadingsFrequency";
 import { ChangeNurseButton, type NurseChangeTarget } from "./ChangeNurseDialog";
 import { createPortal } from "react-dom";
 import {
@@ -367,6 +368,7 @@ export function MonitoringPanel({
   onRecord,
   onChanged,
   nurseChange,
+  readings,
 }: {
   items: MonitoringItem[];
   loading?: boolean;
@@ -374,6 +376,8 @@ export function MonitoringPanel({
   token: string;
   onRecord: (item: MonitoringItem) => void;
   onChanged: () => void;
+  /** When given, users who may update nursing care can change how often readings are due. */
+  readings?: { allowed: (target: NurseChangeTarget) => boolean; open: (item: MonitoringItem) => void };
   /** When given, cards the user may hand over show a "Change nurse" button. */
   nurseChange?: { allowed: (target: NurseChangeTarget) => boolean; open: (target: NurseChangeTarget) => void };
 }) {
@@ -450,6 +454,13 @@ export function MonitoringPanel({
                         {clockLabel(item.monitoring_started_at ? Math.max(0, now - new Date(item.monitoring_started_at).getTime()) : 0)}
                       </span>
                     </p>
+                    {item.monitoring_status === "in_progress" ? (
+                      <ReadingsDue
+                        item={item}
+                        now={now}
+                        onChange={readings?.allowed(handOver) ? () => readings.open(item) : undefined}
+                      />
+                    ) : null}
                     {waitingSince ? (
                       <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-warning px-2.5 py-1 text-xs font-semibold text-white">
                         <span className="h-1.5 w-1.5 rounded-full bg-white" aria-hidden="true" />
@@ -507,6 +518,40 @@ export function MonitoringPanel({
         />
       ) : null}
     </section>
+  );
+}
+
+/** "Next readings in 12:30" or "Readings overdue 4:10", with the frequency and a way to change it. */
+function ReadingsDue({ item, now, onChange }: { item: MonitoringItem; now: number; onChange?: () => void }) {
+  const interval = item.monitoring_interval_minutes ?? null;
+  const change = onChange ? (
+    <button type="button" className="text-xs font-semibold text-blue hover:underline" onClick={onChange}>
+      {interval ? "Change" : "Set reading frequency"}
+    </button>
+  ) : null;
+  if (!interval || !item.readings_due_at) {
+    return change ? <div className="mt-1.5">{change}</div> : null;
+  }
+  const left = new Date(item.readings_due_at).getTime() - now;
+  const late = left <= 0;
+  const alarm = -left >= 15 * 60 * 1000;
+  const soon = !late && left <= 5 * 60 * 1000;
+  const tone = alarm
+    ? "bg-danger text-white"
+    : late
+      ? "bg-danger-soft text-danger"
+      : soon
+        ? "bg-warning-soft text-warning"
+        : "bg-surface-3 text-muted-strong";
+  return (
+    <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+      <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${tone}`}>
+        {late ? "Readings overdue" : "Next readings in"}
+        <span className="font-mono tabular-nums">{clockLabel(Math.abs(left))}</span>
+        <span className="font-medium opacity-80">· Every {readingIntervalLabel(interval)}</span>
+      </span>
+      {change}
+    </div>
   );
 }
 

@@ -24,7 +24,11 @@ const nurseChangeStatuses = ["waiting_for_investigation", "under_nursing_care"];
  * Another nurse's patient is never offered to a nurse.
  */
 export function canChangeNurse(actor: User, target: NurseChangeTarget) {
-  if (!nurseChangeStatuses.includes(target.status)) return false;
+  return nurseChangeStatuses.includes(target.status) && canUpdateNursing(actor, target);
+}
+
+/** Who may update this patient's nursing care (the server's assertNurseUpdate rule), whatever the status. */
+export function canUpdateNursing(actor: User, target: NurseChangeTarget) {
   if (actor.type === "super-admin" || actor.type === "admin") return true;
   if (actor.role === "Doctor" && target.assigned_doctor_id === actor.id) return true;
   if (actor.role === "Nurse" && target.assigned_nurse_id && target.assigned_nurse_id !== actor.id) return false;

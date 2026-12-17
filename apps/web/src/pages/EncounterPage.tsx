@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { ReadingIntervalPicker, defaultReadingInterval } from "./ReadingsFrequency";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { decimalInput, wholeInput } from "./NurseDashboardPanels";
 import { procedureDetailErrors, procedureFieldActive, procedureFields, procedureFormById, procedureServiceCharges, quantityForAssociatedService, quantityForProcedureForm, readServices, readStaff, readText, serviceMatches, type ProcedureDetails, type ProcedureField, type ProcedureFormDefinition, type ProcedureServiceValue } from "@yaren/shared-kernel";
@@ -88,6 +89,7 @@ export function EncounterPage({ token, actor }: { token: string; actor: User }) 
   const [confirmFinish, setConfirmFinish] = useState(false);
   const [finishChoice, setFinishChoice] = useState<FinishOutcome | null>(null);
   const [finishNurseId, setFinishNurseId] = useState("");
+  const [finishInterval, setFinishInterval] = useState<number>(defaultReadingInterval);
   const [finishNurseError, setFinishNurseError] = useState<string | null>(null);
   const [referHospitalId, setReferHospitalId] = useState("");
   const [referHospitalName, setReferHospitalName] = useState("");
@@ -383,6 +385,7 @@ export function EncounterPage({ token, actor }: { token: string; actor: User }) 
           ...withoutIncompleteRows(form),
           outcome,
           ...(outcome === "send" ? { assigned_nurse_id: finishNurseId } : {}),
+          ...(outcome === "send" && form.procedure_orders.some(orderIncludesMonitoring) ? { monitoring_interval_minutes: finishInterval } : {}),
           ...(outcome === "refer" ? { referred_hospital_id: referHospitalId } : {}),
         }),
       }, token);
@@ -899,6 +902,9 @@ export function EncounterPage({ token, actor }: { token: string; actor: User }) 
           nurses={nurses}
           nursesLoading={nursesLoading}
           nurseId={finishNurseId}
+          monitoring={form.procedure_orders.some(orderIncludesMonitoring)}
+          interval={finishInterval}
+          onIntervalChange={setFinishInterval}
           error={finishNurseError}
           pending={saving}
           onChoose={(outcome) => {
@@ -1421,6 +1427,9 @@ function FinishEncounterDialog({
   nurses,
   nursesLoading,
   nurseId,
+  monitoring,
+  interval,
+  onIntervalChange,
   error,
   pending,
   onChoose,
@@ -1442,6 +1451,10 @@ function FinishEncounterDialog({
   nurses: { id: string; name: string }[];
   nursesLoading: boolean;
   nurseId: string;
+  /** A monitoring service is ordered: ask how often readings are due. */
+  monitoring: boolean;
+  interval: number;
+  onIntervalChange: (minutes: number) => void;
   error: string | null;
   pending?: boolean;
   onChoose: (outcome: FinishOutcome) => void;
@@ -1570,6 +1583,13 @@ function FinishEncounterDialog({
                 ) : (
                   <p className="mt-2 text-xs text-muted">Required. This nurse receives the patient after the encounter.</p>
                 )}
+                {monitoring ? (
+                  <div className="mt-4">
+                    <span className={label}>Readings every <span className="text-danger">*</span></span>
+                    <ReadingIntervalPicker value={interval} onChange={onIntervalChange} disabled={pending} />
+                    <p className="mt-2 text-xs text-muted">The nurse is reminded when readings are due. If they are 15 minutes late, the alarm sounds.</p>
+                  </div>
+                ) : null}
               </div>
             ) : null}
             {choice === "refer" ? (

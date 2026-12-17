@@ -130,9 +130,13 @@ const encounterSchema = z.object({
   })).max(40).optional().transform((value) => value ?? []),
 });
 
+/** How often monitoring readings may be due, in minutes. */
+const monitoringIntervals = [15, 30, 60, 120, 240];
+
 const finishSchema = encounterSchema.extend({
   outcome: z.enum(["complete", "refer", "send"]),
   assigned_nurse_id: z.string().uuid().nullable().optional(),
+  monitoring_interval_minutes: z.number().int().refine((value) => monitoringIntervals.includes(value), "Choose how often readings are due").nullable().optional(),
   referred_hospital_id: z.string().uuid().nullable().optional(),
   referral_note: z.string().trim().max(1000).optional().transform((value) => value ?? ""),
 }).superRefine((value, context) => {
@@ -247,7 +251,14 @@ export function registerEncounters(app: FastifyInstance, pool: pg.Pool) {
     const visit = await loadCase(pool, request.user, id);
     if (!encounterOpen(visit.status)) throw new ApplicationError(422, "encounter_finished", "This encounter is already finished");
     const parsed = parse(finishSchema, request.body);
-    const { outcome, assigned_nurse_id: nurseId, referred_hospital_id: hospitalId, referral_note: referralNote, ...encounterInput } = parsed;
+    const {
+      outcome,
+      assigned_nurse_id: nurseId,
+      monitoring_interval_minutes: monitoringInterval,
+      referred_hospital_id: hospitalId,
+      referral_note: referralNote,
+      ...encounterInput
+    } = parsed;
     const prepared = await applyRouteProcedures(pool, id, resolveDiagnosis(encounterInput), { strict: true });
     const hasInvestigations = prepared.investigations.length > 0;
     const hasMonitoring = prepared.procedure_orders.some((order) => orderIncludesMonitoring(order));
@@ -299,11 +310,15 @@ export function registerEncounters(app: FastifyInstance, pool: pg.Pool) {
                WHEN $4::boolean AND monitoring_status IS DISTINCT FROM 'in_progress' THEN now()
                ELSE monitoring_started_at
              END,
+             monitoring_interval_minutes = CASE
+               WHEN $4::boolean THEN COALESCE($8::int, monitoring_interval_minutes, 60)
+               ELSE monitoring_interval_minutes
+             END,
              nursing_plan_status = CASE WHEN $5::boolean THEN 'ordered' ELSE nursing_plan_status END,
              status_changed_at = now(),
              updated_at = now()
          WHERE id = $1 AND deleted_at IS NULL AND status = $6`,
-        [id, nextStatus, nurse?.id ?? null, outcome === "send" && hasMonitoring, hasNursingPlan, visit.status, outcome === "send"],
+        [id, nextStatus, nurse?.id ?? null, outcome === "send" && hasMonitoring, hasNursingPlan, visit.status, outcome === "send", monitoringInterval ?? null],
       );
       if (hospital) {
         await client.query(

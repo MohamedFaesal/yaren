@@ -258,6 +258,11 @@ export function registerNurseCare(app: FastifyInstance, pool: pg.Pool) {
     const result = await pool.query(
       `SELECT v.id AS visit_id, v.patient_id, v.clinic_id, v.hotel_room_no, v.status, v.monitoring_status,
               v.monitoring_started_at, v.nursing_plan_status, v.assigned_nurse_id,
+              v.monitoring_interval_minutes,
+              GREATEST(
+                v.monitoring_started_at,
+                (SELECT max(o.recorded_at) FROM patient_visit_nurse_observations o WHERE o.visit_id = v.id)
+              ) + make_interval(mins => v.monitoring_interval_minutes) AS readings_due_at,
               c.name AS clinic_name, h.name AS hotel_name,
               p.name AS patient_name, p.mrn AS patient_mrn, p.gender AS patient_gender, p.nationality AS patient_nationality,
               EXTRACT(YEAR FROM age((v.created_at AT TIME ZONE 'UTC')::date, p.birthdate))::int AS patient_age_at_visit,
@@ -740,6 +745,7 @@ export function registerNurseCare(app: FastifyInstance, pool: pg.Pool) {
     await pool.query(
       `UPDATE patient_visits
        SET monitoring_status = 'in_progress',
+           monitoring_interval_minutes = COALESCE(monitoring_interval_minutes, 60),
            monitoring_started_at = CASE WHEN monitoring_status = 'in_progress' THEN monitoring_started_at ELSE now() END,
            monitoring_completed_at = CASE WHEN monitoring_status = 'in_progress' THEN monitoring_completed_at ELSE NULL END,
            updated_at = now()
@@ -965,6 +971,33 @@ export function registerNurseCare(app: FastifyInstance, pool: pg.Pool) {
       changes: [changed("Nurse", previous, nurse.name)].filter((item) => item !== null),
     });
     return { ok: true, assigned_nurse_id: nurse.id, assigned_nurse_name: nurse.name };
+  });
+
+  /** Change how often readings are due. The assigned nurse, the assigned doctor or an admin. */
+  app.patch("/api/patients/:patientId/visits/:visitId/monitoring/interval", { preHandler: authenticate }, async (request) => {
+    const { patientId, visitId } = request.params as { patientId: string; visitId: string };
+    const body = parse(z.object({ minutes: z.number().int().refine((value) => monitoringIntervals.includes(value), "Choose how often readings are due") }), request.body);
+    const visit = await findVisit(pool, patientId, visitId);
+    await assertNurseUpdate(pool, request, visit, { allowAssignedDoctor: true });
+    if (visit.monitoring_status !== "in_progress") {
+      throw new ApplicationError(422, "invalid_status", "Readings can only be scheduled while monitoring is in progress");
+    }
+    const before = await pool.query<{ minutes: number | null }>(
+      "SELECT monitoring_interval_minutes AS minutes FROM patient_visits WHERE id = $1",
+      [visitId],
+    );
+    await pool.query(
+      `UPDATE patient_visits SET monitoring_interval_minutes = $2, updated_at = now() WHERE id = $1`,
+      [visitId, body.minutes],
+    );
+    const previous = before.rows[0]?.minutes ?? null;
+    noteActivity(request, {
+      entity: "patient",
+      entityId: visit.patient_id,
+      summary: `Changed how often readings are due for ${visit.patient_name}`,
+      changes: [changed("Readings every", previous == null ? null : intervalLabel(previous), intervalLabel(body.minutes))].filter((item) => item !== null),
+    });
+    return { ok: true, monitoring_interval_minutes: body.minutes };
   });
 
   app.post("/api/patients/:patientId/visits/:visitId/monitoring/note", { preHandler: authenticate }, async (request) => {
@@ -1678,6 +1711,8 @@ function presentMonitoring(row: Record<string, unknown>) {
       ? row.case_priority
       : null,
     ordered_services: extractOrderedServices(row.medication_orders, row.procedure_orders),
+    monitoring_interval_minutes: row.monitoring_interval_minutes == null ? null : Number(row.monitoring_interval_minutes),
+    readings_due_at: row.readings_due_at ? new Date(String(row.readings_due_at)).toISOString() : null,
   };
 }
 
@@ -1902,6 +1937,13 @@ function formatDurationDetail(value: number, unit: string) {
   const label = unit === "minutes" ? (value === 1 ? "minute" : "minutes") : (value === 1 ? "hour" : "hours");
   const amount = Number.isInteger(value) ? String(value) : String(Math.round(value * 100) / 100);
   return `${amount} ${label}`;
+}
+
+/** How often monitoring readings may be due, in minutes. */
+const monitoringIntervals = [15, 30, 60, 120, 240];
+
+export function intervalLabel(minutes: number) {
+  return minutes < 60 ? `${minutes} min` : minutes === 60 ? "1 hour" : `${minutes / 60} hours`;
 }
 
 /** Visit statuses in which the patient can be handed over to another nurse. */

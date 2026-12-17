@@ -16,7 +16,7 @@ function noticeKey(item: AppNotification) {
 type Filter = "" | AppNotification["kind"];
 
 /** Notice kinds that can be emergencies. */
-const emergencyKinds: AppNotification["kind"][] = ["waiting_for_triage", "to_doctor", "nurse_record", "to_nurse", "doctor_note"];
+const emergencyKinds: AppNotification["kind"][] = ["waiting_for_triage", "to_doctor", "nurse_record", "to_nurse", "doctor_note", "readings_due"];
 
 export function NotificationsMenu({ token }: { token: string }) {
   const { clinicId } = useActiveClinic();
@@ -290,6 +290,7 @@ const noticeLabels: Record<AppNotification["kind"], string> = {
   doctor_note: "Doctor's note",
   to_lab: "Sent to lab",
   pending_payment: "Pending payment",
+  readings_due: "Readings due",
 };
 
 function noticeLabel(kind: AppNotification["kind"]) {
