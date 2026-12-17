@@ -422,7 +422,7 @@ export function DoctorCasesPage({ token, actor }: { token: string; actor: User }
           }}
         />
       ) : null}
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="grid items-start gap-4">
         <section className="min-w-0 rounded-2xl border border-line bg-surface shadow-card">
           <div className="overflow-x-auto border-b border-line" role="tablist" aria-label="Doctor Dashboard lists">
             <div className="flex min-w-max gap-1 px-2">
@@ -708,7 +708,6 @@ export function DoctorCasesPage({ token, actor }: { token: string; actor: User }
             </div>
           </div>
         </section>
-        <AnalyticsRail summary={summary} nursePatients={nursePatients} underObservation={underObservation} />
       </div>
       {attentionMonitoring ? (
         <MonitoringAssessmentDialog
@@ -2335,122 +2334,6 @@ function DashboardTabButton({
       </span>
       {alert ? <span className="sr-only">{alert}</span> : null}
     </button>
-  );
-}
-
-function AnalyticsRail({
-  summary,
-  nursePatients,
-  underObservation,
-}: {
-  summary: DoctorCaseSummary;
-  nursePatients: NursePatientRecord[];
-  underObservation: number;
-}) {
-  const triageTotal = Math.max(1, summary.emergency + summary.urgent + summary.normal);
-  const triageSlices = [
-    { label: "Emergency", count: summary.emergency, tone: "bg-danger" },
-    { label: "Urgent", count: summary.urgent, tone: "bg-warning" },
-    { label: "Stable", count: summary.normal, tone: "bg-success" },
-  ];
-  const workflow = [
-    { label: "Waiting for Doctor", count: summary.waiting },
-    { label: "Consultation In Progress", count: summary.consultation_in_progress },
-    { label: "Waiting for Investigation", count: summary.waiting_for_investigation },
-    { label: "Under Nursing Care", count: summary.under_nursing_care },
-    { label: "Encounter Complete", count: summary.encounter_complete },
-    { label: "Referred", count: summary.referred },
-  ];
-  const workflowMax = Math.max(1, ...workflow.map((item) => item.count));
-  const nursing = {
-    stable: nursePatients.filter((item) => item.priority === "stable").length,
-    urgent: nursePatients.filter((item) => item.priority === "urgent").length,
-    emergency: nursePatients.filter((item) => item.priority === "emergency").length,
-  };
-  const overview = [
-    { label: "Patients today", count: summary.today },
-    { label: "Waiting for doctor", count: summary.waiting },
-    { label: "To see now", count: summary.to_see_now },
-    { label: "Waiting for investigation", count: summary.waiting_for_investigation },
-    { label: "Results ready", count: summary.results_ready },
-    { label: "Under observation", count: underObservation },
-  ];
-
-  return (
-    <aside className="grid gap-4">
-      <section className="rounded-2xl border border-line bg-surface p-4 shadow-card">
-        <h3 className="text-sm font-semibold text-ink">Today&apos;s Overview</h3>
-        <p className="mt-0.5 text-xs text-muted">Visit counts from your assigned cases.</p>
-        <ul className="mt-3 grid gap-2">
-          {overview.map((item) => (
-            <li key={item.label} className="flex items-center justify-between gap-3 text-sm">
-              <span className="text-muted-strong">{item.label}</span>
-              <span className="font-semibold tabular-nums text-ink">{item.count}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section className="rounded-2xl border border-line bg-surface p-4 shadow-card">
-        <h3 className="text-sm font-semibold text-ink">Triage Priority</h3>
-        <p className="mt-0.5 text-xs text-muted">Patients waiting to see the doctor.</p>
-        <div className="mt-4 flex items-center gap-4">
-          <div
-            className="h-24 w-24 shrink-0 rounded-full"
-            style={{
-              background: `conic-gradient(#D84B4B 0 ${(summary.emergency / triageTotal) * 100}%, #C07E1F ${(summary.emergency / triageTotal) * 100}% ${((summary.emergency + summary.urgent) / triageTotal) * 100}%, #3F9B62 ${((summary.emergency + summary.urgent) / triageTotal) * 100}% 100%)`,
-            }}
-            aria-hidden="true"
-          />
-          <ul className="grid gap-1.5 text-sm">
-            {triageSlices.map((item) => (
-              <li key={item.label} className="flex items-center gap-2">
-                <span className={`h-2.5 w-2.5 rounded-full ${item.tone}`} aria-hidden="true" />
-                <span className="text-muted-strong">{item.label}</span>
-                <span className="font-semibold tabular-nums text-ink">{item.count}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </section>
-
-      <section className="rounded-2xl border border-line bg-surface p-4 shadow-card">
-        <h3 className="text-sm font-semibold text-ink">Clinical Workflow</h3>
-        <p className="mt-0.5 text-xs text-muted">Where assigned visits sit right now.</p>
-        <ul className="mt-3 grid gap-2.5">
-          {workflow.map((item) => (
-            <li key={item.label}>
-              <div className="mb-1 flex items-center justify-between gap-2 text-xs">
-                <span className="text-muted-strong">{item.label}</span>
-                <span className="font-semibold tabular-nums text-ink">{item.count}</span>
-              </div>
-              <div className="h-2 overflow-hidden rounded-full bg-surface-3">
-                <div className="h-full rounded-full bg-blue" style={{ width: `${Math.max(item.count === 0 ? 0 : 8, (item.count / workflowMax) * 100)}%` }} />
-              </div>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section className="rounded-2xl border border-line bg-surface p-4 shadow-card">
-        <h3 className="text-sm font-semibold text-ink">Nursing Observation</h3>
-        <p className="mt-0.5 text-xs text-muted">Priority of monitored patients.</p>
-        <div className="mt-3 grid grid-cols-3 gap-2">
-          <div className="rounded-xl bg-success-soft px-2 py-3 text-center">
-            <p className="text-lg font-bold text-success">{nursing.stable}</p>
-            <p className="text-[11px] font-semibold text-success">Stable</p>
-          </div>
-          <div className="rounded-xl bg-warning-soft px-2 py-3 text-center">
-            <p className="text-lg font-bold text-warning">{nursing.urgent}</p>
-            <p className="text-[11px] font-semibold text-warning">Urgent</p>
-          </div>
-          <div className="rounded-xl bg-danger-soft px-2 py-3 text-center">
-            <p className="text-lg font-bold text-danger">{nursing.emergency}</p>
-            <p className="text-[11px] font-semibold text-danger">Emergency</p>
-          </div>
-        </div>
-      </section>
-    </aside>
   );
 }
 
