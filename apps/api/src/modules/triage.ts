@@ -803,7 +803,10 @@ export function registerTriage(app: FastifyInstance, pool: pg.Pool) {
       await client.query("BEGIN");
       await client.query(
         `UPDATE patient_visits
-         SET assigned_doctor_id = $2, updated_at = now()
+         SET previous_doctor_id = assigned_doctor_id,
+             assigned_doctor_id = $2,
+             doctor_changed_at = now(),
+             updated_at = now()
          WHERE id = $1 AND deleted_at IS NULL AND status = 'to_doctor'`,
         [id, body.assigned_doctor_id],
       );
@@ -852,6 +855,8 @@ export function registerTriage(app: FastifyInstance, pool: pg.Pool) {
          SET status = 'to_doctor',
              status_changed_at = now(),
              assigned_doctor_id = $2,
+             doctor_changed_at = NULL,
+             previous_doctor_id = NULL,
              updated_at = now()
          WHERE id = $1 AND deleted_at IS NULL AND status IN ('checked_in', 'waiting_for_triage', 'triage_in_progress')`,
         [id, body.assigned_doctor_id],

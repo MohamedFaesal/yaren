@@ -168,17 +168,23 @@ async function doctorNotices(
   }
   const result = await pool.query(
     `SELECT v.id AS visit_id, v.patient_id, p.name AS patient_name, p.mrn AS patient_mrn,
-            c.name AS clinic_name, v.hotel_room_no, t.completed_at AS created_at,
+            c.name AS clinic_name, v.hotel_room_no,
+            COALESCE(v.doctor_changed_at, t.completed_at) AS created_at,
             t.triage_category = 'emergency' AS emergency,
-            r.read_at IS NOT NULL AS read
+            v.doctor_changed_at IS NOT NULL AS reassigned,
+            v.assigned_doctor_id = $${reader} AS mine,
+            previous.name AS actor_name, doctor.name AS doctor_name,
+            (r.read_at IS NOT NULL AND r.read_at >= COALESCE(v.doctor_changed_at, t.completed_at)) AS read
      FROM patient_visits v
      JOIN patients p ON p.id = v.patient_id
      JOIN clinics c ON c.id = v.clinic_id
      JOIN patient_visit_triages t ON t.visit_id = v.id
+     LEFT JOIN users previous ON previous.id = v.previous_doctor_id
+     LEFT JOIN users doctor ON doctor.id = v.assigned_doctor_id
      LEFT JOIN notification_reads r
        ON r.user_id = $${reader} AND r.visit_id = v.id AND r.kind = 'to_doctor'
      WHERE ${clauses.join(" AND ")}
-     ORDER BY t.completed_at DESC
+     ORDER BY COALESCE(v.doctor_changed_at, t.completed_at) DESC
      LIMIT 40`,
     values,
   );
@@ -462,6 +468,11 @@ type NoticeRow = {
   created_at: string;
   read: boolean;
   emergency?: boolean | null;
+  /** to_doctor only: the doctor was changed while the patient waited. */
+  reassigned?: boolean | null;
+  /** to_doctor only: the reader is the assigned doctor (admins see everyone's). */
+  mine?: boolean | null;
+  doctor_name?: string | null;
   actor_name?: string | null;
   lab_names?: string | null;
   waiting?: number;
@@ -491,7 +502,9 @@ function title(row: NoticeRow, kind: Kind) {
   switch (kind) {
     case "waiting_for_triage": return `${name} is waiting for triage`;
     case "nurse_record": return `${name} has a new nursing record`;
-    case "to_doctor": return `${name} is waiting to be seen`;
+    case "to_doctor":
+      if (row.reassigned) return `${name} was ${assignedTo(row)}`;
+      return `${name} is waiting to be seen`;
     case "to_nurse": return `${name} was sent for nursing care`;
     case "doctor_note": return `New doctor's note for ${name}`;
     case "to_lab": return `${row.waiting === 1 ? "A sample" : `${row.waiting ?? 0} samples`} sent to the lab for ${name}`;
@@ -500,7 +513,13 @@ function title(row: NoticeRow, kind: Kind) {
   }
 }
 
+/** "assigned to you" for the new doctor; admins see which doctor. */
+function assignedTo(row: NoticeRow) {
+  return row.mine || !row.doctor_name ? "assigned to you" : `moved to ${row.doctor_name}`;
+}
+
 function emergencyTitle(row: NoticeRow, kind: Kind) {
+  if (kind === "to_doctor" && row.reassigned) return `Emergency: ${row.patient_name} was ${assignedTo(row)}`;
   if (kind === "nurse_record") return `Emergency readings for ${row.patient_name}`;
   if (kind === "to_nurse") return `Emergency: ${row.patient_name} was sent for nursing care`;
   if (kind === "waiting_for_triage") return `${row.patient_name} has waited over ${triageOverdueMinutes} min for triage`;
@@ -510,6 +529,7 @@ function emergencyTitle(row: NoticeRow, kind: Kind) {
 
 function detail(row: NoticeRow, kind: Kind) {
   if ((kind === "to_nurse" || kind === "doctor_note") && row.actor_name) return `From ${row.actor_name}`;
+  if (kind === "to_doctor" && row.reassigned && row.actor_name) return `From ${row.actor_name}`;
   if (kind === "to_lab" && row.lab_names) return row.lab_names;
   if (kind === "results_ready" && row.total) return `${row.ready ?? 0} of ${row.total} results ready`;
   if (kind === "pending_payment" && row.actor_name) return `Marked by ${row.actor_name}`;
