@@ -1687,6 +1687,8 @@ function isoTimestamp(value: Date | string | null | undefined) {
 function presentRegistrarDashboard(from: string, to: string, rows: RegistrarDashboardRow[], query: ReturnType<typeof readRegistrarDashboardQuery>) {
   const needle = query.q.toLowerCase();
   const counts = new Map<string, number>();
+  // The same stages, counting only the visits that match the search: the queue chips show these.
+  const matchingCounts = new Map<string, number>();
   const kpis = emptyRegistrarDashboard(from, to).kpis;
   const queue: {
     id: string;
@@ -1771,6 +1773,7 @@ function presentRegistrarDashboard(from: string, to: string, rows: RegistrarDash
         after_encounter: clinicallyComplete,
       });
     }
+    if (!left && matches) matchingCounts.set(flow, (matchingCounts.get(flow) ?? 0) + 1);
     if (!left && registrarQueueMatch(query.stage, flow) && matches) {
       queue.push({
         id: row.id,
@@ -1821,8 +1824,9 @@ function presentRegistrarDashboard(from: string, to: string, rows: RegistrarDash
   for (const [stage, count] of counts) {
     if (!known.has(stage) && count > 0) flow.push({ stage, count });
   }
+  const queueFlow = [...matchingCounts].map(([stage, count]) => ({ stage, count }));
   leftVisits.sort((a, b) => (b.left_at ?? b.registered_at).localeCompare(a.left_at ?? a.registered_at));
-  return { from, to, kpis, flow, queue, completed, left: leftVisits };
+  return { from, to, kpis, flow, queue_flow: queueFlow, queue, completed, left: leftVisits };
 }
 
 function readVisitListQuery(query: unknown) {

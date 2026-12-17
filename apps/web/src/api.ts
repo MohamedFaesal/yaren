@@ -1668,6 +1668,8 @@ export type RegistrarDashboard = {
     waiting_for_triage?: number;
   };
   flow: { stage: RegistrarFlowStage | string; count: number }[];
+  /** Patients in clinic per stage that match the search; the queue chips show these. */
+  queue_flow?: { stage: RegistrarFlowStage | string; count: number }[];
   queue: {
     id: string;
     visit_number: string;

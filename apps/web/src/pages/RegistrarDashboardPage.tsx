@@ -168,7 +168,11 @@ export function RegistrarDashboardPage({ token, actor }: { token: string; actor:
   const flowCount = (stage: string) => board.flow.find((item) => item.stage === stage)?.count ?? 0;
   const extraSteps = flowStages.filter((stage) => !coreFlowSteps.includes(stage as (typeof coreFlowSteps)[number]) && flowCount(stage) > 0);
   const flowSteps = [...coreFlowSteps, ...extraSteps];
-  const groupCount = (id: string) => queueGroups.find((group) => group.id === id)?.stages.reduce((sum, stage) => sum + flowCount(stage), 0) ?? 0;
+  // The queue chips follow the search; the flow strip and the overview count everyone in clinic.
+  const queueFlow = board.queue_flow ?? board.flow;
+  const matchCount = (stage: string) => queueFlow.find((item) => item.stage === stage)?.count ?? 0;
+  const groupCount = (id: string) => queueGroups.find((group) => group.id === id)?.stages.reduce((sum, stage) => sum + matchCount(stage), 0) ?? 0;
+  const queueAll = board.queue_flow ? board.queue_flow.reduce((sum, item) => sum + item.count, 0) : kpis.active_in_clinic;
   const filterStages = filter.startsWith("group:")
     ? queueGroups.find((group) => `group:${group.id}` === filter)?.stages ?? []
     : filter.startsWith("stage:") ? [filter.slice(6)] : [];
@@ -313,7 +317,7 @@ export function RegistrarDashboardPage({ token, actor }: { token: string; actor:
             </label>
           </div>
           <div className="flex flex-wrap gap-1.5 px-4 py-3">
-            <QueueChip label="All" count={kpis.active_in_clinic} selected={filter === ""} onClick={() => setFilter("")} />
+            <QueueChip label="All" count={queueAll} selected={filter === ""} onClick={() => setFilter("")} />
             {queueGroups.map((group) => (
               <QueueChip
                 key={group.id}
