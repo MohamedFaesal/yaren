@@ -16,7 +16,7 @@ function noticeKey(item: AppNotification) {
 type Filter = "" | AppNotification["kind"];
 
 /** Notice kinds that can be emergencies. */
-const emergencyKinds: AppNotification["kind"][] = ["to_doctor", "nurse_record", "to_nurse", "doctor_note"];
+const emergencyKinds: AppNotification["kind"][] = ["waiting_for_triage", "to_doctor", "nurse_record", "to_nurse", "doctor_note"];
 
 export function NotificationsMenu({ token }: { token: string }) {
   const { clinicId } = useActiveClinic();
@@ -28,7 +28,7 @@ export function NotificationsMenu({ token }: { token: string }) {
   const [soundOn, setSoundOn] = useState(alertSoundEnabled);
   const [desktop, setDesktop] = useState<DesktopPermission>(desktopPermission);
   const navigate = useNavigate();
-  // Doctors, nurses and admins receive emergencies, so only they are offered desktop alerts.
+  // Doctors, nurses (including overdue triage) and admins receive emergencies, so only they are offered desktop alerts.
   const getsEmergencies = emergencyKinds.some((kind) => result.filters.includes(kind));
   const emergencies = result.items.filter((item) => item.priority === "critical" && !item.read);
 

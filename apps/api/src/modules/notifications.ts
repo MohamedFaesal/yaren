@@ -98,6 +98,13 @@ async function listNotices(pool: pg.Pool, user: Actor, clinicId: string | null) 
   return { items: items.slice(0, 40), filters };
 }
 
+/**
+ * A patient still waiting for triage after this many minutes sounds the alarm, but only if they
+ * were registered today (Cairo time), so visits left over from earlier days don't alarm.
+ */
+const triageOverdueMinutes = 15;
+const clinicTimeZone = "Africa/Cairo";
+
 async function triageNotices(pool: pg.Pool, user: Actor, access: Awaited<ReturnType<typeof loadAccess>>, clinicId: string | null) {
   const scope = viewWhere(access, user.sub, "triage", { owner: "p.added_by", clinic: "v.clinic_id" });
   const values: unknown[] = [...scope.params, user.sub];
@@ -115,10 +122,14 @@ async function triageNotices(pool: pg.Pool, user: Actor, access: Awaited<ReturnT
   const result = await pool.query(
     `SELECT v.id AS visit_id, v.patient_id, p.name AS patient_name, p.mrn AS patient_mrn,
             c.name AS clinic_name, v.hotel_room_no, v.created_at,
-            r.read_at IS NOT NULL AS read
+            (overdue.at <= now()
+              AND (v.created_at AT TIME ZONE '${clinicTimeZone}')::date = (now() AT TIME ZONE '${clinicTimeZone}')::date) AS emergency,
+            -- Read before it became overdue doesn't count: the alarm must still sound.
+            (r.read_at IS NOT NULL AND (overdue.at > now() OR r.read_at >= overdue.at)) AS read
      FROM patient_visits v
      JOIN patients p ON p.id = v.patient_id
      JOIN clinics c ON c.id = v.clinic_id
+     CROSS JOIN LATERAL (SELECT v.created_at + make_interval(mins => ${triageOverdueMinutes}) AS at) overdue
      LEFT JOIN notification_reads r
        ON r.user_id = $${reader} AND r.visit_id = v.id AND r.kind = 'waiting_for_triage'
      WHERE ${clauses.join(" AND ")}
@@ -492,6 +503,7 @@ function title(row: NoticeRow, kind: Kind) {
 function emergencyTitle(row: NoticeRow, kind: Kind) {
   if (kind === "nurse_record") return `Emergency readings for ${row.patient_name}`;
   if (kind === "to_nurse") return `Emergency: ${row.patient_name} was sent for nursing care`;
+  if (kind === "waiting_for_triage") return `${row.patient_name} has waited over ${triageOverdueMinutes} min for triage`;
   if (kind === "doctor_note") return `${row.patient_name} is deteriorating: new doctor's note`;
   return `Emergency: ${row.patient_name} is waiting to be seen`;
 }
