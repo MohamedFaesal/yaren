@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>تحديث نظام يارن – 18 ديسمبر 2026</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body dir="rtl">
+<header>
+  <img src="../../../apps/web/public/yaren-logo.svg" alt="Yaren">
+  <div class="meta">تحديث النظام<strong>18 ديسمبر 2026</strong></div>
+</header>
+
+<h1>ما الجديد في نظام يارن: التنبيهات وتسليم المرضى</h1>
+<p class="lead">أصبح نظام يارن يُخبر كل شخص عندما يحتاجه مريض: صوت تنبيه وإشعار أحمر للحالات الطارئة، وإشعار في الجرس عند كل تسليم للمريض بين الطبيب والممرض والمختبر وموظف الدفع. كما تصل للممرضين تذكيرات عندما يحين موعد قياسات المراقبة.</p>
+<p class="note">ملاحظة: واجهة النظام باللغة الإنجليزية، لذلك تظهر أسماء الأزرار والإشعارات في هذا المستند بالإنجليزية كما يراها المستخدم.</p>
+
+<div class="glance">
+  <h2>نظرة سريعة</h2>
+  <ol>
+    <li><b>إنذار الطوارئ:</b> الحالات الطارئة تُطلق الآن صوتاً، وتُظهر تنبيهاً أحمر على الشاشة، ويمكن أن تظهر على سطح مكتب الكمبيوتر.</li>
+    <li><b>إشعارات جديدة في الجرس</b> لكل تسليم: إرسال للتمريض، ملاحظة الطبيب، إرسال للمختبر، جاهزية النتائج، وجاهزية الدفع.</li>
+    <li><b>تذكير بالقياسات:</b> يحدد الطبيب عدد مرات القياس، ويرى الممرض عداً تنازلياً ويصله تذكير.</li>
+    <li><b>تغيير الممرض:</b> يمكن تسليم المريض لممرض آخر، مثلاً عند تغيير المناوبة.</li>
+    <li><b>"Assigned to you":</b> يُبلَّغ الطبيب أو الممرض فوراً عندما يستلم مريضاً من زميل.</li>
+    <li><b>الإعدادات:</b> يحدد المسؤولون متى يعمل إنذار الفرز وإنذار القياسات، لكل العيادات أو لكل عيادة.</li>
+    <li><b>تغييرات أصغر:</b> تبقى صفحة التسجيل مفتوحة بعد التسجيل، وقائمة المرضى في لوحة الطبيب أصبحت أعرض.</li>
+  </ol>
+</div>
+
+<section>
+  <h2 class="title"><span class="num">1</span> إنذار الطوارئ <span class="roles">التمريض · الطبيب · المسؤول</span></h2>
+  <p>عند حدوث أمر عاجل، لم يعد النظام ينتظر حتى تفتح الجرس:</p>
+  <ul>
+    <li>يعمل <b>صوت إنذار</b>، ويتكرر كل دقيقتين حتى يتعامل أحد مع الحالة.</li>
+    <li>يظهر <b>تنبيه أحمر</b> أسفل يمين الشاشة فيه زران: <span class="ui">Acknowledge</span> (يوقف الإنذار) و<span class="ui">Open patient</span> (يفتح المريض).</li>
+    <li>يتحول الجرس إلى اللون الأحمر ويعرض الحالات الطارئة أولاً.</li>
+    <li>إذا كان النظام في الخلفية، يظهر التنبيه أيضاً على <b>سطح مكتب الكمبيوتر</b>. انقر عليه للانتقال مباشرة إلى المريض.</li>
+  </ul>
+  <table>
+    <tr><th>من</th><th>يعمل الإنذار عندما</th><th>نص التنبيه</th></tr>
+    <tr><td class="who">الطبيب</td><td class="when">صُنّف الفرز كحالة <b>طارئة</b></td><td><span class="ui">Emergency: [patient] is waiting to be seen</span></td></tr>
+    <tr><td class="who">الطبيب</td><td class="when">أرسل الممرض قراءات بأولوية <b>طارئة</b></td><td><span class="ui">Emergency readings for [patient]</span></td></tr>
+    <tr><td class="who">الممرض</td><td class="when">صنّف الطبيب الحالة <b>طارئة</b> عند <span class="ui">Send to Nurse</span></td><td><span class="ui">Emergency: [patient] was sent for nursing care</span></td></tr>
+    <tr><td class="who">الممرض</td><td class="when">تقييم الطبيب أن حالة المريض <b>تتدهور</b></td><td><span class="ui">[patient] is deteriorating: new doctor's note</span></td></tr>
+    <tr><td class="who">الممرض</td><td class="when">مريض مسجّل اليوم انتظر الفرز أكثر من وقت الانتظار المحدد للعيادة (انظر القسم 6)</td><td><span class="ui">[patient] has waited over 20 min for triage</span></td></tr>
+    <tr><td class="who">الممرض</td><td class="when">تأخرت قياسات المراقبة (انظر القسم 3)</td><td><span class="ui">Readings overdue for [patient]</span></td></tr>
+  </table>
+  <div class="callout"><b>يُرجى القيام بهذا مرة واحدة:</b> افتح الجرس وانقر <span class="ui">Enable desktop alerts</span>، ثم اسمح بالإشعارات عندما يطلب المتصفح ذلك. لا تُشغّل المتصفحات الصوت إلا بعد النقر في أي مكان داخل النظام، لذا انقر في أي مكان بعد فتحه. زر السماعة أعلى الجرس يشغّل الصوت أو يوقفه.</div>
+</section>
+
+<section>
+  <h2 class="title"><span class="num">2</span> إشعارات جديدة في الجرس <span class="roles">جميع الأدوار</span></h2>
+  <p>كل تسليم للمريض يصل الآن إلى الشخص المعني. يتحقق الجرس من الجديد كل 10 ثوانٍ، والأزرار في أعلاه تُصفّي الإشعارات حسب النوع.</p>
+  <table>
+    <tr><th>من</th><th>متى</th><th>الإشعار</th></tr>
+    <tr><td class="who">الممرض</td><td class="when">ينهي الطبيب الزيارة بخيار <span class="ui">Send to Nurse</span></td><td><span class="ui">[patient] was sent for nursing care</span>، مع اسم الطبيب</td></tr>
+    <tr><td class="who">الممرض</td><td class="when">يرسل الطبيب ملاحظة أو أوامر جديدة</td><td><span class="ui">New doctor's note for [patient]</span></td></tr>
+    <tr><td class="who">الممرض والطبيب</td><td class="when">يرفع المختبر نتيجة لمريضك</td><td><span class="ui">New result for [patient]</span>، مع عدد النتائج الجاهزة</td></tr>
+    <tr><td class="who">موظفو المختبر</td><td class="when">تُرسل عينات إلى مختبرك</td><td><span class="ui">A sample sent to the lab for [patient]</span></td></tr>
+    <tr><td class="who">موظفو استلام الدفع</td><td class="when">تُعلَّم الزيارة بزر <span class="ui">Mark pending payment</span></td><td><span class="ui">[patient] is ready to pay</span></td></tr>
+  </table>
+  <p>فتح الإشعار يجعله مقروءاً. زر <span class="ui">Mark all read</span> يُفرغ القائمة.</p>
+</section>
+
+<section>
+  <h2 class="title"><span class="num">3</span> تذكير عند حلول موعد القياسات <span class="roles">الطبيب · التمريض</span></h2>
+  <p><b>الطبيب:</b> عندما تتضمن الزيارة مراقبة، تسأل خطوة <span class="ui">Send to Nurse</span> الآن أيضاً عن <span class="ui">Readings every</span>: كل 15 دقيقة، 30 دقيقة، ساعة، ساعتين أو 4 ساعات. القيمة الافتراضية ساعة واحدة.</p>
+  <p><b>الممرض:</b> تعرض كل بطاقة مراقبة عداً تنازلياً حتى موعد القياسات التالية، ويتغير لونه مع اقتراب الموعد:</p>
+  <ul>
+    <li><span class="chip grey">Next readings in 24:10 · Every 1 hour</span> الوقت كافٍ.</li>
+    <li><span class="chip amber">Next readings in 4:30</span> بقي أقل من 5 دقائق.</li>
+    <li><span class="chip red">Readings overdue 6:20</span> حان موعد القياسات، ويظهر إشعار <b>"Readings due"</b> في الجرس.</li>
+    <li><span class="chip solid">Readings overdue 15:05</span> تأخرت القياسات، ويعمل <b>الإنذار</b> (بعد 15 دقيقة افتراضياً، انظر القسم 6).</li>
+  </ul>
+  <p>تسجيل القياسات يعيد العد التنازلي من جديد ويُزيل الإشعار. رابط <span class="ui">Change</span> بجانب العد يغيّر عدد مرات القياس، ويمكن ذلك للممرض المسؤول أو الطبيب المسؤول أو المسؤول عن النظام.</p>
+  <div class="callout warn"><b>إلى الممرضين، يُرجى مراجعة مرضى المراقبة:</b> المراقبة التي بدأت قبل هذا التحديث لم يُحدَّد لها عدد مرات القياس بعد، وتظهر في بطاقتها عبارة <span class="ui">Set reading frequency</span>. انقر عليها واختر القيمة المناسبة، وإلا لن يتمكن النظام من تذكيرك.</div>
+</section>
+
+<section>
+  <h2 class="title"><span class="num">4</span> تغيير الممرض <span class="roles">التمريض · الطبيب · المسؤول</span></h2>
+  <p>يمكن الآن تسليم المريض لممرض آخر في نفس العيادة، مثلاً عند نهاية المناوبة.</p>
+  <ul>
+    <li>في <b>صفحة الزيارة</b>، يعرض المربع على اليمين الآن <b>Nurse: [name]</b> تحت اسم الطبيب، مع زر <span class="ui">Change nurse</span>.</li>
+    <li>في <b>لوحة التمريض</b>، يوجد في كل بطاقة مريض زر صغير <span class="ui">Change nurse</span> في الزاوية العلوية اليمنى.</li>
+    <li>اختر الممرض الجديد وأكّد. يصل للممرض الجديد إشعار: <span class="ui">[patient] was assigned to you · From Nurse [name]</span>. ومن بعدها تذهب ملاحظات الطبيب والنتائج وتذكيرات القياس إلى الممرض الجديد.</li>
+  </ul>
+  <p>يمكن ذلك للممرض المسؤول أو الطبيب المسؤول أو المسؤول عن النظام، طالما المريض بانتظار الفحوصات أو تحت الرعاية التمريضية. لا يستطيع الممرض أخذ مريض ممرض آخر.</p>
+</section>
+
+<section>
+  <h2 class="title"><span class="num">5</span> إشعار "Assigned to you" عند تغيير الطبيب <span class="roles">الطبيب</span></h2>
+  <p>عند تغيير الطبيب من صفحة الفرز والمريض ما زال ينتظر الكشف، يصل للطبيب الجديد إشعار: <span class="ui">[patient] was assigned to you · From Dr. [name]</span>، ويظهر في أعلى القائمة. وإذا كان الفرز حالة طارئة، يعمل الإنذار.</p>
+</section>
+
+<section>
+  <h2 class="title"><span class="num">6</span> أوقات الإنذار في الإعدادات <span class="roles">المسؤول</span></h2>
+  <p>في <b>General settings</b>، لكل العيادات أو لعيادة واحدة:</p>
+  <ul>
+    <li><span class="ui">Average waiting time to triage</span> يحدد الآن أيضاً متى يعمل إنذار الفرز. يسري فقط على المرضى المسجّلين اليوم، فلا تُطلق الزيارات القديمة أي إنذار.</li>
+    <li>جديد: <span class="ui">Readings late alarm after</span> يحدد بعد كم دقيقة من موعد القياسات يعمل الإنذار. القيمة الافتراضية 15 دقيقة.</li>
+  </ul>
+</section>
+
+<section>
+  <h2 class="title"><span class="num">7</span> تغييرات أصغر <span class="roles">الاستقبال · الطبيب</span></h2>
+  <ul>
+    <li><b>صفحة التسجيل:</b> بعد تسجيل مريض أو إضافة زيارة، تبقى الصفحة مفتوحة بنموذج فارغ جاهز للمريض التالي، وتظهر رسالة تؤكد التسجيل.</li>
+    <li><b>لوحة الطبيب:</b> أُزيلت لوحة الرسوم الملخّصة على اليمين، وأصبحت قائمة المرضى بعرض الصفحة كاملاً. البطاقات في الأعلى لم تتغير.</li>
+  </ul>
+</section>
+
+<section>
+  <h2 class="title">المطلوب الآن</h2>
+  <ol class="todo">
+    <li><b>الجميع:</b> انقر <span class="ui">Enable desktop alerts</span> في الجرس، وأبقِ الصوت مفعّلاً.</li>
+    <li><b>الممرضون:</b> حدّدوا عدد مرات القياس لكل مريض مراقبة تظهر في بطاقته عبارة <span class="ui">Set reading frequency</span>.</li>
+    <li><b>المسؤولون:</b> راجعوا وقتي الإنذار في General settings لكل عيادة.</li>
+  </ol>
+</section>
+
+</body>
+</html>

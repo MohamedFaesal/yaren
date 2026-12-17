@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Yaren Product Update – 18 December 2026</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <img src="../../../apps/web/public/yaren-logo.svg" alt="Yaren">
+  <div class="meta">Product Update<strong>18 December 2026</strong></div>
+</header>
+
+<h1>What's new in Yaren: alerts and hand-overs</h1>
+<p class="lead">Yaren now tells each person when a patient needs them: a sound and a red alert for emergencies, and a notice in the bell for every hand-over between doctor, nurse, lab and cashier. Nurses also get reminders when monitoring readings are due.</p>
+
+<div class="glance">
+  <h2>At a glance</h2>
+  <ol>
+    <li><b>Emergency alarm:</b> emergencies now play a sound, show a red alert on screen and can appear on your computer's desktop.</li>
+    <li><b>New notices in the bell</b> for every hand-over: sent to nurse, doctor's note, sent to lab, results ready, and ready to pay.</li>
+    <li><b>Readings reminders:</b> the doctor sets how often readings are due, and the nurse sees a countdown and is reminded.</li>
+    <li><b>Change nurse:</b> a patient can be handed over to another nurse, for example at a shift change.</li>
+    <li><b>"Assigned to you":</b> a doctor or nurse who receives a patient from a colleague is told straight away.</li>
+    <li><b>Settings:</b> admins decide when the triage and readings alarms sound, for all clinics or per clinic.</li>
+    <li><b>Smaller changes:</b> the Register page stays open after registering, and the Doctor Dashboard list is wider.</li>
+  </ol>
+</div>
+
+<section>
+  <h2 class="title"><span class="num">1</span> Emergency alarm <span class="roles">Nurse · Doctor · Admin</span></h2>
+  <p>When something urgent happens, Yaren no longer waits for you to open the bell:</p>
+  <ul>
+    <li>An <b>alarm sound</b> plays, and repeats every 2 minutes until someone handles it.</li>
+    <li>A <b>red alert</b> appears at the bottom right of the screen with two buttons: <span class="ui">Acknowledge</span> (stops the alarm) and <span class="ui">Open patient</span>.</li>
+    <li>The bell turns red and lists emergencies first.</li>
+    <li>If Yaren is in the background, the alert also appears on your <b>computer's desktop</b>. Click it to go straight to the patient.</li>
+  </ul>
+  <table>
+    <tr><th>Who</th><th>Sounds the alarm when</th><th>Alert says</th></tr>
+    <tr><td class="who">Doctor</td><td class="when">Triage was marked <b>emergency</b></td><td>"Emergency: [patient] is waiting to be seen"</td></tr>
+    <tr><td class="who">Doctor</td><td class="when">The nurse sent readings with <b>emergency</b> priority</td><td>"Emergency readings for [patient]"</td></tr>
+    <tr><td class="who">Nurse</td><td class="when">The doctor marked the case an <b>emergency</b> on <span class="ui">Send to Nurse</span></td><td>"Emergency: [patient] was sent for nursing care"</td></tr>
+    <tr><td class="who">Nurse</td><td class="when">The doctor's assessment is <b>deteriorating</b></td><td>"[patient] is deteriorating: new doctor's note"</td></tr>
+    <tr><td class="who">Nurse</td><td class="when">A patient registered today has waited for triage longer than the clinic's waiting time (see section 6)</td><td>"[patient] has waited over 20 min for triage"</td></tr>
+    <tr><td class="who">Nurse</td><td class="when">Monitoring readings are late (see section 3)</td><td>"Readings overdue for [patient]"</td></tr>
+  </table>
+  <div class="callout"><b>Please do this once:</b> open the bell and click <span class="ui">Enable desktop alerts</span>, then allow notifications when the browser asks. Browsers only play sound after you have clicked somewhere in Yaren, so click anywhere after opening it. The speaker button at the top of the bell turns the sound on or off.</div>
+</section>
+
+<section>
+  <h2 class="title"><span class="num">2</span> New notices in the bell <span class="roles">All roles</span></h2>
+  <p>Every hand-over now reaches the right person. The bell checks for news every 10 seconds, and the buttons at its top filter by type.</p>
+  <table>
+    <tr><th>Who</th><th>When</th><th>Notice</th></tr>
+    <tr><td class="who">Nurse</td><td class="when">The doctor finishes the encounter with <span class="ui">Send to Nurse</span></td><td>"[patient] was sent for nursing care", from the doctor</td></tr>
+    <tr><td class="who">Nurse</td><td class="when">The doctor sends a note or new orders</td><td>"New doctor's note for [patient]"</td></tr>
+    <tr><td class="who">Nurse &amp; Doctor</td><td class="when">A lab uploads a result for your patient</td><td>"New result for [patient]", with how many results are ready</td></tr>
+    <tr><td class="who">Lab staff</td><td class="when">Samples are sent to your lab</td><td>"A sample sent to the lab for [patient]"</td></tr>
+    <tr><td class="who">Staff who take payments</td><td class="when">A visit is marked with <span class="ui">Mark pending payment</span></td><td>"[patient] is ready to pay"</td></tr>
+  </table>
+  <p>Opening a notice marks it as read. <span class="ui">Mark all read</span> clears the list.</p>
+</section>
+
+<section>
+  <h2 class="title"><span class="num">3</span> Reminders when readings are due <span class="roles">Doctor · Nurse</span></h2>
+  <p><b>Doctor:</b> when the encounter includes monitoring, the <span class="ui">Send to Nurse</span> step now also asks <span class="ui">Readings every</span>: 15 min, 30 min, 1 hour, 2 hours or 4 hours. It starts at 1 hour.</p>
+  <p><b>Nurse:</b> each monitoring card shows a countdown to the next readings. It changes colour as the time comes:</p>
+  <ul>
+    <li><span class="chip grey">Next readings in 24:10 · Every 1 hour</span> plenty of time.</li>
+    <li><span class="chip amber">Next readings in 4:30</span> less than 5 minutes left.</li>
+    <li><span class="chip red">Readings overdue 6:20</span> readings are due now. A <b>"Readings due"</b> notice appears in the bell.</li>
+    <li><span class="chip solid">Readings overdue 15:05</span> readings are late. The <b>alarm</b> sounds (15 minutes by default, see section 6).</li>
+  </ul>
+  <p>Recording the readings starts the countdown again and clears the notice. The <span class="ui">Change</span> link beside the countdown changes how often readings are due. The assigned nurse, the assigned doctor or an admin can change it.</p>
+  <div class="callout warn"><b>Nurses, please check your monitoring patients:</b> monitoring that started before this update has no frequency yet. Its card shows <span class="ui">Set reading frequency</span>. Click it and choose one, or Yaren cannot remind you.</div>
+</section>
+
+<section>
+  <h2 class="title"><span class="num">4</span> Change nurse <span class="roles">Nurse · Doctor · Admin</span></h2>
+  <p>A patient can now be handed over to another nurse of the same clinic, for example at the end of a shift.</p>
+  <ul>
+    <li>On the <b>visit page</b>, the box on the right now shows <b>Nurse: [name]</b> under the doctor, with a <span class="ui">Change nurse</span> button.</li>
+    <li>On the <b>nurse dashboard</b>, each patient card has a small <span class="ui">Change nurse</span> button in its top right corner.</li>
+    <li>Choose the new nurse and confirm. The new nurse is told: <b>"[patient] was assigned to you · From Nurse [name]"</b>. From then on, doctor's notes, results and reading reminders go to the new nurse.</li>
+  </ul>
+  <p>The assigned nurse, the assigned doctor or an admin can do this, while the patient is waiting for investigation or under nursing care. A nurse cannot take over another nurse's patient.</p>
+</section>
+
+<section>
+  <h2 class="title"><span class="num">5</span> "Assigned to you" when the doctor changes <span class="roles">Doctor</span></h2>
+  <p>When the doctor is changed on the Triage page while the patient is still waiting to be seen, the new doctor is told: <b>"[patient] was assigned to you · From Dr. [name]"</b>. The notice moves to the top of the list. If the triage was an emergency, the alarm sounds.</p>
+</section>
+
+<section>
+  <h2 class="title"><span class="num">6</span> Alarm times in Settings <span class="roles">Admin</span></h2>
+  <p>In <b>General settings</b>, for all clinics or one clinic:</p>
+  <ul>
+    <li><span class="ui">Average waiting time to triage</span> now also decides when the triage alarm sounds. It only applies to patients registered today, so old visits never sound it.</li>
+    <li>New: <span class="ui">Readings late alarm after</span> sets how many minutes after readings are due the alarm sounds. The default is 15 minutes.</li>
+  </ul>
+</section>
+
+<section>
+  <h2 class="title"><span class="num">7</span> Smaller changes <span class="roles">Registrar · Doctor</span></h2>
+  <ul>
+    <li><b>Register page:</b> after you register a patient or add a visit, the page stays open with an empty form, ready for the next patient. A message confirms the registration.</li>
+    <li><b>Doctor Dashboard:</b> the panel of summary charts on the right was removed. The patient list now uses the full width. The cards at the top are unchanged.</li>
+  </ul>
+</section>
+
+<section>
+  <h2 class="title">What to do now</h2>
+  <ol class="todo">
+    <li><b>Everyone:</b> click <span class="ui">Enable desktop alerts</span> in the bell and keep the sound on.</li>
+    <li><b>Nurses:</b> set a reading frequency on each monitoring patient that shows <span class="ui">Set reading frequency</span>.</li>
+    <li><b>Admins:</b> check the two alarm times in General settings for each clinic.</li>
+  </ol>
+</section>
+
+</body>
+</html>
