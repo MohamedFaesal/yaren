@@ -1,6 +1,6 @@
 # Product update – 18 December 2026
 
-Sources of the staff note on alerts and hand-overs:
+Sources of the staff note on alerts, hand-overs and billing:
 
 - `en.html`: English
 - `ar.html`: Arabic (right to left; screen labels stay in English)

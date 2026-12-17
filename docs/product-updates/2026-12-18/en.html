@@ -11,8 +11,8 @@
   <div class="meta">Product Update<strong>18 December 2026</strong></div>
 </header>
 
-<h1>What's new in Yaren: alerts and hand-overs</h1>
-<p class="lead">Yaren now tells each person when a patient needs them: a sound and a red alert for emergencies, and a notice in the bell for every hand-over between doctor, nurse, lab and cashier. Nurses also get reminders when monitoring readings are due.</p>
+<h1>What's new in Yaren: alerts, hand-overs and billing</h1>
+<p class="lead">Yaren now tells each person when a patient needs them: a sound and a red alert for emergencies, and a notice in the bell for every hand-over between doctor, nurse, lab and cashier. Nurses also get reminders when monitoring readings are due, and billing staff get new Invoices and Payments pages.</p>
 
 <div class="glance">
   <h2>At a glance</h2>
@@ -23,6 +23,7 @@
     <li><b>Change nurse:</b> a patient can be handed over to another nurse, for example at a shift change.</li>
     <li><b>"Assigned to you":</b> a doctor or nurse who receives a patient from a colleague is told straight away.</li>
     <li><b>Settings:</b> admins decide when the triage and readings alarms sound, for all clinics or per clinic.</li>
+    <li><b>Invoices and Payments pages:</b> a new Billing menu lists every invoice and payment, with totals and a CSV download.</li>
     <li><b>Smaller changes:</b> the Register page stays open after registering, and the Doctor Dashboard list is wider.</li>
   </ol>
 </div>
@@ -102,7 +103,20 @@
 </section>
 
 <section>
-  <h2 class="title"><span class="num">7</span> Smaller changes <span class="roles">Registrar · Doctor</span></h2>
+  <h2 class="title"><span class="num">7</span> Invoices and Payments pages <span class="roles">Registrar Billing · Cashier · Finance</span></h2>
+  <p>A new <b>Billing</b> section in the side menu brings every invoice and payment together, across all patients. It holds <span class="ui">Invoices</span>, <span class="ui">Payments</span> and <span class="ui">Exchange rates</span>, which moved here from System.</p>
+  <ul>
+    <li><b>Invoices:</b> every invoice, newest first, with the patient, clinic, total, paid and outstanding amounts. The strip at the top shows how much is still outstanding.</li>
+    <li><b>Payments:</b> every payment received, with the method, reference and who received it. The strip at the top shows what was received in each currency. Voided payments are crossed out.</li>
+    <li><b>Find:</b> search by invoice or payment number, patient name or MRN. <span class="ui">Filters</span> adds From and To dates, and on Payments the method. The chips, such as <span class="ui">Unpaid</span> or <span class="ui">Voided</span>, show how many match and narrow the list.</li>
+    <li><b>Open:</b> click a row or <span class="ui">View</span> to open the visit's billing, where invoices and payments work as before.</li>
+    <li><b>Download CSV:</b> saves every row that matches the search and filters, ready for Excel.</li>
+  </ul>
+  <p>Both pages follow the clinic chosen at the top of the screen. They appear only for staff allowed to view invoices or payments.</p>
+</section>
+
+<section>
+  <h2 class="title"><span class="num">8</span> Smaller changes <span class="roles">Registrar · Doctor</span></h2>
   <ul>
     <li><b>Register page:</b> after you register a patient or add a visit, the page stays open with an empty form, ready for the next patient. A message confirms the registration.</li>
     <li><b>Doctor Dashboard:</b> the panel of summary charts on the right was removed. The patient list now uses the full width. The cards at the top are unchanged.</li>
@@ -115,6 +129,7 @@
     <li><b>Everyone:</b> click <span class="ui">Enable desktop alerts</span> in the bell and keep the sound on.</li>
     <li><b>Nurses:</b> set a reading frequency on each monitoring patient that shows <span class="ui">Set reading frequency</span>.</li>
     <li><b>Admins:</b> check the two alarm times in General settings for each clinic.</li>
+    <li><b>Billing and finance staff:</b> use <span class="ui">Invoices</span> and <span class="ui">Payments</span> under Billing in the side menu to follow up unpaid invoices and to export the day's payments.</li>
   </ol>
 </section>
 
