@@ -326,21 +326,46 @@ export function registerTriage(app: FastifyInstance, pool: pg.Pool) {
       ${where}`;
     const counted = await pool.query<{ total: number }>(`SELECT count(*)::int AS total ${from}`, values);
     const total = counted.rows[0]?.total ?? 0;
-    // The "All" chip counts every visit in the queue that matches the search, whichever chip is chosen.
-    let allCases = total;
-    if (focus) {
-      const allCounted = await pool.query<{ total: number }>(
-        `SELECT count(*)::int AS total
-         FROM patient_visits v
-         JOIN clinics c ON c.id = v.clinic_id
-         JOIN hotels h ON h.id = c.hotel_id
-         JOIN patients p ON p.id = v.patient_id
-         JOIN patient_visit_triages t ON t.visit_id = v.id
-         WHERE ${baseClauses.join(" AND ")}`,
-        baseValues,
-      );
-      allCases = allCounted.rows[0]?.total ?? 0;
-    }
+    // The queue chips count the visits that match the search; the stat cards above them do not.
+    const queueCountsResult = await pool.query<{
+      all_cases: number;
+      to_see_now: number;
+      emergency: number;
+      urgent: number;
+      normal: number;
+      waiting: number;
+      consultation_in_progress: number;
+      awaiting_collection: number;
+      collected: number;
+      at_lab: number;
+      results_ready: number;
+      under_nursing_care: number;
+      encounter_complete: number;
+      referred: number;
+    }>(
+      `SELECT count(*)::int AS all_cases,
+              count(*) FILTER (WHERE v.status = 'to_doctor' AND t.triage_category IN ('emergency', 'urgent'))::int AS to_see_now,
+              count(*) FILTER (WHERE v.status = 'to_doctor' AND t.triage_category = 'emergency')::int AS emergency,
+              count(*) FILTER (WHERE v.status = 'to_doctor' AND t.triage_category = 'urgent')::int AS urgent,
+              count(*) FILTER (WHERE v.status = 'to_doctor' AND t.triage_category = 'normal')::int AS normal,
+              count(*) FILTER (WHERE v.status = 'to_doctor')::int AS waiting,
+              count(*) FILTER (WHERE v.status = 'consultation_in_progress')::int AS consultation_in_progress,
+              count(*) FILTER (WHERE ${phaseExpr} = 'awaiting_collection')::int AS awaiting_collection,
+              count(*) FILTER (WHERE ${phaseExpr} = 'collected')::int AS collected,
+              count(*) FILTER (WHERE ${phaseExpr} = 'at_lab')::int AS at_lab,
+              count(*) FILTER (WHERE ${phaseExpr} = 'results_ready')::int AS results_ready,
+              count(*) FILTER (WHERE v.status = 'under_nursing_care')::int AS under_nursing_care,
+              count(*) FILTER (WHERE v.status = 'encounter_complete')::int AS encounter_complete,
+              count(*) FILTER (WHERE v.status = 'referred')::int AS referred
+       FROM patient_visits v
+       JOIN clinics c ON c.id = v.clinic_id
+       JOIN hotels h ON h.id = c.hotel_id
+       JOIN patients p ON p.id = v.patient_id
+       JOIN patient_visit_triages t ON t.visit_id = v.id
+       WHERE ${baseClauses.join(" AND ")}`,
+      baseValues,
+    );
+    const queueCounts = queueCountsResult.rows[0];
     const pages = Math.max(1, Math.ceil(total / query.pageSize));
     const page = Math.min(query.page, pages);
     const result = await pool.query(
@@ -443,7 +468,8 @@ export function registerTriage(app: FastifyInstance, pool: pg.Pool) {
       total,
       page,
       page_size: query.pageSize,
-      summary: { ...summary, all_cases: allCases, needs_attention: attention.length },
+      summary: { ...summary, needs_attention: attention.length },
+      queue_counts: queueCounts,
       monitoring: monitoring.rows.map((row) => presentDoctorMonitoring(row as Record<string, unknown>)),
       monitoring_visits: monitoringVisits.rows.map((row) => presentMonitoringVisit(row as Record<string, unknown>)),
       attention,

@@ -1299,8 +1299,6 @@ export type DoctorCaseSummary = {
   encounter_complete: number;
   referred: number;
   closed: number;
-  /** Visits in the queue that match the search, whichever chip is chosen. */
-  all_cases?: number;
   average_wait_minutes: number;
   /** Patients with nurse monitoring running or a nursing plan in hand. */
   under_observation?: number;
@@ -1378,12 +1376,31 @@ export type DoctorMonitoringVisit = {
   case_priority: CasePriority | null;
 };
 
+/** Queue chip counts: the visits that match the search, whichever chip is chosen. */
+export type DoctorQueueCounts = Pick<
+  DoctorCaseSummary,
+  | "to_see_now"
+  | "emergency"
+  | "urgent"
+  | "normal"
+  | "waiting"
+  | "consultation_in_progress"
+  | "awaiting_collection"
+  | "collected"
+  | "at_lab"
+  | "results_ready"
+  | "under_nursing_care"
+  | "encounter_complete"
+  | "referred"
+> & { all_cases: number };
+
 export type DoctorCasePage = {
   items: DoctorCase[];
   total: number;
   page: number;
   page_size: number;
   summary?: DoctorCaseSummary;
+  queue_counts?: DoctorQueueCounts;
   monitoring?: DoctorMonitoringRecord[];
   monitoring_visits?: DoctorMonitoringVisit[];
   attention?: DoctorAttentionItem[];

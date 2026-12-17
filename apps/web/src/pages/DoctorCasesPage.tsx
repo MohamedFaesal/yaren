@@ -307,7 +307,10 @@ export function DoctorCasesPage({ token, actor }: { token: string; actor: User }
   const underObservation = summary.under_observation ?? nursePatients.filter((item) => item.monitoringStatus === "in_progress").length;
   const attentionItems = result.attention ?? [];
   const needsAttention = summary.needs_attention || attentionItems.length;
-  const queueTotal = summary.all_cases ?? summary.waiting + summary.consultation_in_progress + summary.waiting_for_investigation + summary.closed;
+  // The queue chips follow the search; the stat cards above them do not.
+  const queueCounts = result.queue_counts;
+  const chipCounts = queueCounts ?? summary;
+  const queueTotal = queueCounts?.all_cases ?? summary.waiting + summary.consultation_in_progress + summary.waiting_for_investigation + summary.closed;
 
   const unviewedNurseRecords = nursePatients.filter((item) => unviewedSince(item)).length;
 
@@ -472,24 +475,24 @@ export function DoctorCasesPage({ token, actor }: { token: string; actor: User }
               <div className="flex flex-wrap items-stretch gap-x-4 gap-y-3">
                 <QueueFilterGroup>
                   <QueueChip label="All" count={queueTotal} active={focus === ""} onClick={() => chooseFocus("")} />
-                  <QueueChip label="To See Now" count={summary.to_see_now} active={focus === "now"} onClick={() => chooseFocus("now")} dot="bg-danger" />
+                  <QueueChip label="To See Now" count={chipCounts.to_see_now} active={focus === "now"} onClick={() => chooseFocus("now")} dot="bg-danger" />
                 </QueueFilterGroup>
                 <QueueFilterDivider />
                 <QueueFilterGroup title="Triage Priority">
-                  <QueueChip label="Emergency" count={summary.emergency} active={focus === "emergency"} onClick={() => chooseFocus("emergency")} dot="bg-danger" />
-                  <QueueChip label="Urgent" count={summary.urgent} active={focus === "urgent"} onClick={() => chooseFocus("urgent")} dot="bg-warning" />
-                  <QueueChip label="Stable" count={summary.normal} active={focus === "normal"} onClick={() => chooseFocus("normal")} dot="bg-success" />
+                  <QueueChip label="Emergency" count={chipCounts.emergency} active={focus === "emergency"} onClick={() => chooseFocus("emergency")} dot="bg-danger" />
+                  <QueueChip label="Urgent" count={chipCounts.urgent} active={focus === "urgent"} onClick={() => chooseFocus("urgent")} dot="bg-warning" />
+                  <QueueChip label="Stable" count={chipCounts.normal} active={focus === "normal"} onClick={() => chooseFocus("normal")} dot="bg-success" />
                 </QueueFilterGroup>
                 <QueueFilterGroup title="Workflow Status" wide>
-                  <StatusPill label="Waiting for Doctor" count={summary.waiting} active={focus === "waiting"} onClick={() => chooseFocus("waiting")} dot="bg-blue" tint="bg-blue/10" />
-                  <StatusPill label="In Consultation" count={summary.consultation_in_progress} active={focus === "consultation_in_progress"} onClick={() => chooseFocus("consultation_in_progress")} dot="bg-blue" tint="bg-blue/10" />
-                  <StatusPill label="Waiting for Sample Collection" count={summary.awaiting_collection} active={focus === "awaiting_collection"} onClick={() => chooseFocus("awaiting_collection")} dot="bg-warning" tint="bg-warning-soft" />
-                  <StatusPill label="Sample Collected" count={summary.collected} active={focus === "collected"} onClick={() => chooseFocus("collected")} dot="bg-warning" tint="bg-warning-soft" />
-                  <StatusPill label="Sent to Lab" count={summary.at_lab} active={focus === "at_lab"} onClick={() => chooseFocus("at_lab")} dot="bg-warning" tint="bg-warning-soft" />
-                  <StatusPill label="Results Ready" count={summary.results_ready} active={focus === "results_ready"} onClick={() => chooseFocus("results_ready")} dot="bg-amaranth" tint="bg-amaranth/10" />
-                  <StatusPill label="Under Nursing Care" count={summary.under_nursing_care} active={focus === "under_nursing_care"} onClick={() => chooseFocus("under_nursing_care")} dot="bg-success" tint="bg-success-soft" />
-                  <StatusPill label="Encounter Complete" count={summary.encounter_complete} active={focus === "encounter_complete"} onClick={() => chooseFocus("encounter_complete")} dot="bg-success" tint="bg-success-soft" />
-                  <StatusPill label="Referred" count={summary.referred} active={focus === "referred"} onClick={() => chooseFocus("referred")} dot="bg-blue" tint="bg-blue/10" />
+                  <StatusPill label="Waiting for Doctor" count={chipCounts.waiting} active={focus === "waiting"} onClick={() => chooseFocus("waiting")} dot="bg-blue" tint="bg-blue/10" />
+                  <StatusPill label="In Consultation" count={chipCounts.consultation_in_progress} active={focus === "consultation_in_progress"} onClick={() => chooseFocus("consultation_in_progress")} dot="bg-blue" tint="bg-blue/10" />
+                  <StatusPill label="Waiting for Sample Collection" count={chipCounts.awaiting_collection} active={focus === "awaiting_collection"} onClick={() => chooseFocus("awaiting_collection")} dot="bg-warning" tint="bg-warning-soft" />
+                  <StatusPill label="Sample Collected" count={chipCounts.collected} active={focus === "collected"} onClick={() => chooseFocus("collected")} dot="bg-warning" tint="bg-warning-soft" />
+                  <StatusPill label="Sent to Lab" count={chipCounts.at_lab} active={focus === "at_lab"} onClick={() => chooseFocus("at_lab")} dot="bg-warning" tint="bg-warning-soft" />
+                  <StatusPill label="Results Ready" count={chipCounts.results_ready} active={focus === "results_ready"} onClick={() => chooseFocus("results_ready")} dot="bg-amaranth" tint="bg-amaranth/10" />
+                  <StatusPill label="Under Nursing Care" count={chipCounts.under_nursing_care} active={focus === "under_nursing_care"} onClick={() => chooseFocus("under_nursing_care")} dot="bg-success" tint="bg-success-soft" />
+                  <StatusPill label="Encounter Complete" count={chipCounts.encounter_complete} active={focus === "encounter_complete"} onClick={() => chooseFocus("encounter_complete")} dot="bg-success" tint="bg-success-soft" />
+                  <StatusPill label="Referred" count={chipCounts.referred} active={focus === "referred"} onClick={() => chooseFocus("referred")} dot="bg-blue" tint="bg-blue/10" />
                 </QueueFilterGroup>
               </div>
               </div>
