@@ -959,6 +959,8 @@ export type MonitoringItem = {
   monitoring_interval_minutes?: number | null;
   /** When the next readings are due; null when no frequency is set. */
   readings_due_at?: string | null;
+  /** When late readings sound the alarm (the clinic's "Readings late alarm after"). */
+  readings_late_at?: string | null;
   observations?: MonitoringObservation[];
   plans?: ManagementPlanRecord[];
 };
@@ -1241,6 +1243,7 @@ export type ClinicWaitSetting = {
   clinic_id: string;
   triage_wait_minutes: number;
   doctor_wait_minutes: number;
+  readings_late_minutes: number;
 };
 
 export type MedicalService = {
@@ -1268,6 +1271,8 @@ export function formatPrice(value: number) {
 export type GeneralSettings = {
   triage_wait_minutes: number;
   doctor_wait_minutes: number;
+  /** Minutes after monitoring readings are due before the alarm sounds. */
+  readings_late_minutes: number;
   clinics: ClinicWaitSetting[];
 };
 

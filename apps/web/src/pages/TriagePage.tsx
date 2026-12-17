@@ -117,7 +117,7 @@ export function TriagePage({ token, actor }: { token: string; actor: User }) {
   const [now, setNow] = useState(() => Date.now());
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [waitSettings, setWaitSettings] = useState<GeneralSettings>({ triage_wait_minutes: 20, doctor_wait_minutes: 20, clinics: [] });
+  const [waitSettings, setWaitSettings] = useState<GeneralSettings>({ triage_wait_minutes: 20, doctor_wait_minutes: 20, readings_late_minutes: 15, clinics: [] });
   const [saving, setSaving] = useState(false);
   const [confirmLeft, setConfirmLeft] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);

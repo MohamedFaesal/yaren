@@ -100,7 +100,7 @@ export function ReadingsFrequencyDialog({
       tone="primary"
       eyebrow="Readings"
       title={`How often are readings due for ${target?.patient_name ?? "this patient"}?`}
-      body="The nurse is reminded when readings are due, and the alarm sounds if they are 15 minutes late. The next readings are due this long after the latest ones."
+      body="The nurse is reminded when readings are due, and the alarm sounds if they are late by the time set in Settings. The next readings are due this long after the latest ones."
       confirmLabel="Save"
       cancelLabel="Cancel"
       pendingLabel="Saving…"

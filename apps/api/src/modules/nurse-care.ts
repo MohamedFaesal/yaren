@@ -9,6 +9,7 @@ import { changed, noteActivity } from "./activity.js";
 import { loadSavedEncounter } from "./encounters.js";
 import { assertReferralHospital } from "./hospitals.js";
 import { assertNurseForClinic } from "./triage.js";
+import { clinicLimitsJoin } from "./settings.js";
 
 type Db = pg.Pool | pg.PoolClient;
 
@@ -263,6 +264,10 @@ export function registerNurseCare(app: FastifyInstance, pool: pg.Pool) {
                 v.monitoring_started_at,
                 (SELECT max(o.recorded_at) FROM patient_visit_nurse_observations o WHERE o.visit_id = v.id)
               ) + make_interval(mins => v.monitoring_interval_minutes) AS readings_due_at,
+              GREATEST(
+                v.monitoring_started_at,
+                (SELECT max(o.recorded_at) FROM patient_visit_nurse_observations o WHERE o.visit_id = v.id)
+              ) + make_interval(mins => v.monitoring_interval_minutes + limits.readings_late_minutes) AS readings_late_at,
               c.name AS clinic_name, h.name AS hotel_name,
               p.name AS patient_name, p.mrn AS patient_mrn, p.gender AS patient_gender, p.nationality AS patient_nationality,
               EXTRACT(YEAR FROM age((v.created_at AT TIME ZONE 'UTC')::date, p.birthdate))::int AS patient_age_at_visit,
@@ -273,6 +278,7 @@ export function registerNurseCare(app: FastifyInstance, pool: pg.Pool) {
        JOIN hotels h ON h.id = c.hotel_id
        JOIN patients p ON p.id = v.patient_id
        LEFT JOIN patient_visit_encounters e ON e.visit_id = v.id
+       ${clinicLimitsJoin}
        WHERE ${clauses.join(" AND ")}
        ORDER BY COALESCE(
          (SELECT MAX(o.updated_at) FROM patient_visit_nurse_observations o WHERE o.visit_id = v.id),
@@ -1713,6 +1719,7 @@ function presentMonitoring(row: Record<string, unknown>) {
     ordered_services: extractOrderedServices(row.medication_orders, row.procedure_orders),
     monitoring_interval_minutes: row.monitoring_interval_minutes == null ? null : Number(row.monitoring_interval_minutes),
     readings_due_at: row.readings_due_at ? new Date(String(row.readings_due_at)).toISOString() : null,
+    readings_late_at: row.readings_late_at ? new Date(String(row.readings_late_at)).toISOString() : null,
   };
 }
 

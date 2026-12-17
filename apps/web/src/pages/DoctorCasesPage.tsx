@@ -86,7 +86,7 @@ export function DoctorCasesPage({ token, actor }: { token: string; actor: User }
   const [focus, setFocus] = useState<CaseFocus>("");
   const [page, setPage] = useState(1);
   const [now, setNow] = useState(() => Date.now());
-  const [waitSettings, setWaitSettings] = useState<GeneralSettings>({ triage_wait_minutes: 20, doctor_wait_minutes: 20, clinics: [] });
+  const [waitSettings, setWaitSettings] = useState<GeneralSettings>({ triage_wait_minutes: 20, doctor_wait_minutes: 20, readings_late_minutes: 15, clinics: [] });
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);

@@ -1587,7 +1587,7 @@ function FinishEncounterDialog({
                   <div className="mt-4">
                     <span className={label}>Readings every <span className="text-danger">*</span></span>
                     <ReadingIntervalPicker value={interval} onChange={onIntervalChange} disabled={pending} />
-                    <p className="mt-2 text-xs text-muted">The nurse is reminded when readings are due. If they are 15 minutes late, the alarm sounds.</p>
+                    <p className="mt-2 text-xs text-muted">The nurse is reminded when readings are due, and the alarm sounds if they are late by the time set in Settings.</p>
                   </div>
                 ) : null}
               </div>

@@ -534,7 +534,7 @@ function ReadingsDue({ item, now, onChange }: { item: MonitoringItem; now: numbe
   }
   const left = new Date(item.readings_due_at).getTime() - now;
   const late = left <= 0;
-  const alarm = -left >= 15 * 60 * 1000;
+  const alarm = item.readings_late_at ? now >= new Date(item.readings_late_at).getTime() : false;
   const soon = !late && left <= 5 * 60 * 1000;
   const tone = alarm
     ? "bg-danger text-white"
